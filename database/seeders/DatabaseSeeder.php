@@ -34,11 +34,10 @@ class DatabaseSeeder extends Seeder
             TeacherUserSeeder::class,
         ]);
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-            'role' => 'teacher',
-        ]);
+        User::firstOrCreate(
+            ['email' => 'test@example.com'],
+            User::factory()->make(['name' => 'Test User', 'role' => 'teacher'])->getAttributes()
+        );
 
         $this->call([
             LessonSeeder::class,

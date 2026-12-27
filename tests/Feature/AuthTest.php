@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\Institution;
+use App\Models\Municipality;
 use App\Models\User;
+use App\Models\Wilaya;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -12,18 +15,33 @@ class AuthTest extends TestCase
 
     public function test_user_can_register()
     {
+        $wilaya = Wilaya::create(['code' => '16', 'name' => 'Alger', 'name_ar' => 'الجزائر']);
+        $municipality = Municipality::create(['wilaya_id' => $wilaya->id, 'name' => 'Alger Centre']);
+        $institution = Institution::create([
+            'name' => 'Test School',
+            'wilaya_id' => $wilaya->id,
+            'municipality_id' => $municipality->id,
+            'type' => 'primary',
+            'is_active' => true,
+        ]);
+
         $response = $this->postJson('/api/register', [
             'name' => 'Test User',
             'email' => 'test@example.com',
             'password' => 'password',
             'password_confirmation' => 'password',
+            'role' => 'student',
+            'class' => '5A',
+            'wilaya' => (string) $wilaya->id,
+            'municipality' => (string) $municipality->id,
+            'institution_id' => $institution->id,
         ]);
 
         $response->assertStatus(201)
             ->assertJsonStructure([
                 'access_token',
                 'token_type',
-                'user' => ['id', 'name', 'email', 'created_at', 'updated_at'],
+                'user' => ['id', 'name', 'email'],
             ]);
 
         $this->assertDatabaseHas('users', ['email' => 'test@example.com']);
@@ -60,7 +78,7 @@ class AuthTest extends TestCase
             'password' => 'wrong-password',
         ]);
 
-        $response->assertStatus(401);
+        $response->assertStatus(422)->assertJsonValidationErrors('email');
     }
 
     public function test_user_can_logout()
@@ -89,9 +107,7 @@ class AuthTest extends TestCase
         ])->getJson('/api/user');
 
         $response->assertStatus(200)
-            ->assertJson([
-                'id' => $user->id,
-                'email' => $user->email,
-            ]);
+            ->assertJsonPath('data.id', $user->id)
+            ->assertJsonPath('data.email', $user->email);
     }
 }

@@ -30,7 +30,7 @@ class LearningObjectiveSeeder extends Seeder
         ];
 
         foreach ($objectives as $objective) {
-            \App\Models\LearningObjective::create($objective);
+            \App\Models\LearningObjective::firstOrCreate(['name' => $objective['name']], $objective);
         }
     }
 }

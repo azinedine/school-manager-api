@@ -64,18 +64,16 @@ class WilayaMunicipalitySeeder extends Seeder
         ];
 
         foreach ($data as $item) {
-            $wilaya = Wilaya::create([
-                'code' => $item['code'],
-                'name' => $item['name'],
-                'name_ar' => $item['name_ar'],
-            ]);
+            $wilaya = Wilaya::updateOrCreate(
+                ['code' => $item['code']],
+                ['name' => $item['name'], 'name_ar' => $item['name_ar']]
+            );
 
             foreach ($item['municipalities'] as $municipalityName) {
-                Municipality::create([
+                Municipality::firstOrCreate([
                     'wilaya_id' => $wilaya->id,
                     'name' => $municipalityName,
-                    'name_ar' => null,
-                ]);
+                ], ['name_ar' => null]);
             }
         }
 
