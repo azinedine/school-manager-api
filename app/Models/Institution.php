@@ -53,6 +53,14 @@ class Institution extends Model
     }
 
     /**
+     * Academic years of this institution.
+     */
+    public function academicYears(): HasMany
+    {
+        return $this->hasMany(AcademicYear::class);
+    }
+
+    /**
      * Scope for active institutions.
      */
     public function scopeActive($query)

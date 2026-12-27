@@ -148,6 +148,7 @@ class StudentWeeklyReviewController extends Controller
         if ($gradeClass->user_id !== Auth::id()) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
+        $gradeClass->assertWritable();
 
         $validated = $request->validate([
             'year' => 'required|integer|min:2020|max:2100',
@@ -220,6 +221,7 @@ class StudentWeeklyReviewController extends Controller
         if ($gradeClass->user_id !== Auth::id()) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
+        $gradeClass->assertWritable();
 
         $validated = $request->validate([
             'notebook_checked' => 'sometimes|boolean',
@@ -251,6 +253,7 @@ class StudentWeeklyReviewController extends Controller
         if ($gradeClass->user_id !== Auth::id()) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
+        $gradeClass->assertWritable();
 
         $studentWeeklyReview->markResolved();
 
@@ -270,6 +273,7 @@ class StudentWeeklyReviewController extends Controller
         if ($gradeClass->user_id !== Auth::id()) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
+        $gradeClass->assertWritable();
 
         $studentWeeklyReview->delete();
 

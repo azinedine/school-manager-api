@@ -27,6 +27,24 @@ Route::middleware(['auth:sanctum', 'check.suspended'])->group(function () {
 
     // V1 API Routes
     Route::prefix('v1')->group(function () {
+        // Academic years (institution-scoped; authorization via AcademicYearPolicy)
+        Route::get('academic-years/current', [\App\Http\Controllers\Api\V1\AcademicYearController::class, 'current'])
+            ->name('academic-years.current');
+        Route::apiResource('academic-years', \App\Http\Controllers\Api\V1\AcademicYearController::class)
+            ->parameters(['academic-years' => 'academicYear']);
+        Route::post('academic-years/{academicYear}/activate', [\App\Http\Controllers\Api\V1\AcademicYearController::class, 'activate'])
+            ->name('academic-years.activate');
+        Route::post('academic-years/{academicYear}/close', [\App\Http\Controllers\Api\V1\AcademicYearController::class, 'close'])
+            ->name('academic-years.close');
+        Route::post('academic-years/{academicYear}/archive', [\App\Http\Controllers\Api\V1\AcademicYearController::class, 'archive'])
+            ->name('academic-years.archive');
+        Route::post('academic-years/{academicYear}/unarchive', [\App\Http\Controllers\Api\V1\AcademicYearController::class, 'unarchive'])
+            ->name('academic-years.unarchive');
+        Route::get('academic-years/{academicYear}/transition/preview', [\App\Http\Controllers\Api\V1\AcademicYearController::class, 'transitionPreview'])
+            ->name('academic-years.transition.preview');
+        Route::post('academic-years/{academicYear}/transition', [\App\Http\Controllers\Api\V1\AcademicYearController::class, 'transition'])
+            ->name('academic-years.transition');
+
         // Institutions (Write operations & Restore)
         Route::apiResource('institutions', InstitutionController::class)->except(['index', 'show']);
 

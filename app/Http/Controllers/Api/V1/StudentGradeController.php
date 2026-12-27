@@ -20,6 +20,7 @@ class StudentGradeController extends Controller
         if ($gradeClass->user_id !== Auth::id()) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
+        $gradeClass->assertWritable();
 
         $validated = $request->validate([
             'term' => 'required|integer|in:1,2,3',
@@ -72,6 +73,8 @@ class StudentGradeController extends Controller
                 if (! $student || $student->gradeClass->user_id !== $userId) {
                     continue;
                 }
+
+                $student->gradeClass->assertWritable();
 
                 $gradeFields = collect($gradeData)->except('student_id')->toArray();
 

@@ -14,6 +14,7 @@ class GradeStudent extends Model
 
     protected $fillable = [
         'grade_class_id',
+        'previous_grade_student_id',
         'student_number',
         'last_name',
         'first_name',
@@ -33,6 +34,22 @@ class GradeStudent extends Model
     public function gradeClass(): BelongsTo
     {
         return $this->belongsTo(GradeClass::class);
+    }
+
+    /**
+     * The enrollment of the same student in the previous academic year (if carried over).
+     */
+    public function previousEnrollment(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'previous_grade_student_id');
+    }
+
+    /**
+     * The enrollment created for the next academic year (if the student was carried over).
+     */
+    public function nextEnrollment(): HasOne
+    {
+        return $this->hasOne(self::class, 'previous_grade_student_id');
     }
 
     /**

@@ -7,9 +7,14 @@ use App\Models\GradeClass;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use App\Exceptions\AcademicYearException;
+use App\Models\AcademicYear;
+use App\Services\AcademicYearService;
 
 class GradeClassController extends Controller
 {
+    public function __construct(private AcademicYearService $academicYears) {}
+
     /**
      * Get all classes for the authenticated teacher.
      */
@@ -22,8 +27,14 @@ class GradeClassController extends Controller
                 $q->orderBy('sort_order');
             }]);
 
-        if ($year) {
-            $query->forYear($year);
+        if ($request->filled('academic_year_id')) {
+            $query->where('academic_year_id', (int) $request->query('academic_year_id'));
+        } elseif ($year) {
+            // Legacy filter by name: accept both "2026-2027" and "2026/2027"
+            $normalized = AcademicYear::normalizeName((string) $year);
+            $query->when($normalized,
+                fn ($q) => $q->whereIn('academic_year', [$normalized, str_replace('/', '-', $normalized)]),
+                fn ($q) => $q->forYear($year));
         }
 
         $classes = $query->orderBy('name')->get();
@@ -42,8 +53,27 @@ class GradeClassController extends Controller
             'name' => 'required|string|max:100',
             'subject' => 'nullable|string|max:100',
             'grade_level' => 'nullable|string|max:100',
-            'academic_year' => 'required|string|max:20',
+            'academic_year' => 'nullable|string|max:20',
+            'academic_year_id' => 'nullable|integer|exists:academic_years,id',
         ]);
+
+        // Attach the class to its academic year (explicit id > legacy name > institution's active year).
+        $year = $this->academicYears->resolveForClass(
+            $request->user(),
+            $validated['academic_year_id'] ?? null,
+            $validated['academic_year'] ?? null
+        );
+
+        unset($validated['academic_year_id']);
+        if ($year) {
+            $validated['academic_year'] = $year->name;
+            $validated['academic_year_id'] = $year->id;
+        } elseif (empty($validated['academic_year'])) {
+            throw new AcademicYearException(
+                'No active academic year is configured for your institution.',
+                'NO_ACTIVE_ACADEMIC_YEAR'
+            );
+        }
 
         $gradeClass = GradeClass::create([
             'user_id' => Auth::id(),
@@ -82,6 +112,8 @@ class GradeClassController extends Controller
             return response()->json(['message' => 'Unauthorized'], 403);
         }
 
+        $gradeClass->assertWritable();
+
         $validated = $request->validate([
             'name' => 'sometimes|string|max:100',
             'subject' => 'nullable|string|max:100',
@@ -105,6 +137,8 @@ class GradeClassController extends Controller
             return response()->json(['message' => 'Unauthorized'], 403);
         }
 
+        $gradeClass->assertWritable();
+
         $gradeClass->delete();
 
         return response()->json([
@@ -117,9 +151,14 @@ class GradeClassController extends Controller
      */
     public function destroyAll(): JsonResponse
     {
-        $count = GradeClass::forTeacher(Auth::id())->count();
+        // Never wipe historical data: classes of closed/archived academic years are preserved.
+        $deletable = fn () => GradeClass::forTeacher(Auth::id())
+            ->where(fn ($q) => $q->whereNull('academic_year_id')
+                ->orWhereHas('academicYear', fn ($y) => $y->whereIn('status', [AcademicYear::STATUS_DRAFT, AcademicYear::STATUS_ACTIVE])));
 
-        GradeClass::forTeacher(Auth::id())->delete();
+        $count = $deletable()->count();
+
+        $deletable()->delete();
 
         return response()->json([
             'message' => 'All classes deleted successfully',

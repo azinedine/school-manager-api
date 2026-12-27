@@ -78,6 +78,7 @@ class GradeStudentController extends Controller
         if ($gradeClass->user_id !== Auth::id()) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
+        $gradeClass->assertWritable();
 
         $validated = $request->validate([
             'student_number' => 'nullable|string|max:50',
@@ -108,6 +109,7 @@ class GradeStudentController extends Controller
         if ($gradeClass->user_id !== Auth::id()) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
+        $gradeClass->assertWritable();
 
         $validated = $request->validate([
             'students' => 'required|array|min:1',
@@ -146,6 +148,7 @@ class GradeStudentController extends Controller
         if ($gradeClass->user_id !== Auth::id()) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
+        $gradeClass->assertWritable();
 
         $validated = $request->validate([
             'student_number' => 'nullable|string|max:50',
@@ -172,6 +175,7 @@ class GradeStudentController extends Controller
         if ($gradeClass->user_id !== Auth::id()) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
+        $gradeClass->assertWritable();
 
         $gradeStudent->delete();
 
@@ -189,6 +193,7 @@ class GradeStudentController extends Controller
         if ($gradeClass->user_id !== Auth::id()) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
+        $gradeClass->assertWritable();
 
         $validated = $request->validate([
             'grade_class_id' => 'required|uuid|exists:grade_classes,id',
@@ -199,6 +204,7 @@ class GradeStudentController extends Controller
         if ($targetClass->user_id !== Auth::id()) {
             return response()->json(['message' => 'Target class not found'], 404);
         }
+        $targetClass->assertWritable();
 
         $maxOrder = $targetClass->students()->max('sort_order') ?? 0;
         $gradeStudent->update([
@@ -220,6 +226,7 @@ class GradeStudentController extends Controller
         if ($gradeClass->user_id !== Auth::id()) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
+        $gradeClass->assertWritable();
 
         $validated = $request->validate([
             'order' => 'required|array',

@@ -17,7 +17,29 @@ class GradeClass extends Model
         'subject',
         'grade_level',
         'academic_year',
+        'academic_year_id',
     ];
+
+    /**
+     * Academic year this class belongs to (nullable for legacy rows without institution).
+     */
+    public function academicYear(): BelongsTo
+    {
+        return $this->belongsTo(AcademicYear::class);
+    }
+
+    /**
+     * Reject writes on classes of closed/archived academic years.
+     *
+     * @throws \App\Exceptions\AcademicYearException
+     */
+    public function assertWritable(): void
+    {
+        $year = $this->academicYear;
+        if ($year && $year->isLocked()) {
+            throw \App\Exceptions\AcademicYearException::locked();
+        }
+    }
 
     /**
      * Get the teacher that owns this class.

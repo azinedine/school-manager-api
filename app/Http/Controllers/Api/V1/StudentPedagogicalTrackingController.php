@@ -20,6 +20,7 @@ class StudentPedagogicalTrackingController extends Controller
         if ($gradeClass->user_id !== Auth::id()) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
+        $gradeClass->assertWritable();
 
         $validated = $request->validated();
         $term = $validated['term'];
