@@ -69,6 +69,31 @@ Route::middleware(['auth:sanctum', 'check.suspended'])->group(function () {
         Route::get('student-documents/{studentDocument}/download', [$docs, 'download']);
         Route::delete('student-documents/{studentDocument}', [$docs, 'destroy']);
 
+        // Competency Tracking (Domains, Competencies, Evaluations, Analytics, Remediation)
+        $domainCtrl = \App\Http\Controllers\Api\V1\LearningDomainController::class;
+        Route::apiResource('learning-domains', $domainCtrl)->except(['show'])
+            ->parameters(['learning-domains' => 'learningDomain']);
+
+        $compCtrl = \App\Http\Controllers\Api\V1\CompetencyController::class;
+        Route::apiResource('competencies', $compCtrl);
+        Route::post('competencies/{competency}/objectives', [$compCtrl, 'storeObjective']);
+        Route::delete('competency-objectives/{competencyObjective}', [$compCtrl, 'destroyObjective']);
+        Route::post('competencies/{competency}/criteria', [$compCtrl, 'storeCriterion']);
+        Route::delete('competency-criteria/{competencyCriterion}', [$compCtrl, 'destroyCriterion']);
+
+        $evalCtrl = \App\Http\Controllers\Api\V1\CompetencyEvaluationController::class;
+        Route::get('grade-classes/{gradeClass}/competency-evaluations', [$evalCtrl, 'index']);
+        Route::post('grade-classes/{gradeClass}/competency-evaluations/bulk', [$evalCtrl, 'bulkStore']);
+        Route::get('competency-evaluations/{studentCompetencyEvaluation}/audits', [$evalCtrl, 'audits']);
+        Route::get('grade-students/{gradeStudent}/competency-progress', [$evalCtrl, 'studentProgress']);
+        Route::get('grade-classes/{gradeClass}/competency-analytics', [$evalCtrl, 'classAnalytics']);
+
+        $remCtrl = \App\Http\Controllers\Api\V1\RemediationActivityController::class;
+        Route::get('grade-classes/{gradeClass}/remediations', [$remCtrl, 'index']);
+        Route::post('grade-classes/{gradeClass}/remediations', [$remCtrl, 'store']);
+        Route::patch('remediations/{remediationActivity}', [$remCtrl, 'update']);
+        Route::patch('remediations/{remediationActivity}/students/{gradeStudent}', [$remCtrl, 'updateStudentProgress']);
+
         // Institutions (Write operations & Restore)
         Route::apiResource('institutions', InstitutionController::class)->except(['index', 'show']);
 
@@ -95,6 +120,7 @@ Route::middleware(['auth:sanctum', 'check.suspended'])->group(function () {
         Route::apiResource('roles', \App\Http\Controllers\Api\V1\RoleController::class);
         // Admin Scope Routes
         Route::prefix('admin')->name('admin.')->group(function () {
+            Route::get('dashboard', [\App\Http\Controllers\Api\V1\AdminDashboardController::class, 'index'])->name('dashboard');
             Route::get('users', [\App\Http\Controllers\Api\V1\AdminUserController::class, 'index'])->name('users.index');
         });
 
