@@ -8,9 +8,11 @@ use App\Http\Requests\Institution\StoreInstitutionRequest;
 use App\Http\Requests\Institution\UpdateInstitutionRequest;
 use App\Http\Resources\InstitutionResource;
 use App\Models\Institution;
+use App\Models\Municipality;
 use App\Services\InstitutionService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 class InstitutionController extends Controller
@@ -44,6 +46,7 @@ class InstitutionController extends Controller
             'type',
             'search',
             'is_active',
+            'is_verified',
             'with_trashed',
         ]);
 
@@ -133,22 +136,67 @@ class InstitutionController extends Controller
     }
 
     /**
+     * Get active institutions belonging to a specific commune (municipality).
+     *
+     * GET /api/communes/{municipality}/institutions
+     * GET /api/v1/communes/{municipality}/institutions
+     */
+    public function getByCommune(Municipality $municipality, Request $request): JsonResponse
+    {
+        $filters = [
+            'wilaya_id' => $municipality->wilaya_id,
+            'municipality_id' => $municipality->id,
+            'is_active' => true,
+        ];
+
+        if ($search = trim((string) $request->query('search', ''))) {
+            $filters['search'] = $search;
+        }
+
+        if ($type = trim((string) $request->query('type', ''))) {
+            $filters['type'] = $type;
+        }
+
+        $institutions = $this->institutionService->all($filters);
+
+        return $this->success(
+            InstitutionResource::collection($institutions),
+            'Institutions retrieved successfully'
+        );
+    }
+
+    /**
      * Get institutions by Wilaya and Municipality.
      *
      * GET /api/v1/wilayas/{wilaya}/municipalities/{municipality}/institutions
      */
-    public function getByLocation($wilayaId, $municipalityId): JsonResponse
+    public function getByLocation($wilayaId, $municipalityId, Request $request): JsonResponse
     {
-        // No Auth check needed as this is for public registration
+        $municipality = Municipality::where('id', $municipalityId)
+            ->where('wilaya_id', $wilayaId)
+            ->first();
 
-        // We can use the service list method with strict filters
+        if (! $municipality) {
+            return $this->success(
+                InstitutionResource::collection(collect()),
+                'Institutions retrieved successfully'
+            );
+        }
+
         $filters = [
-            'wilaya_id' => $wilayaId,
-            'municipality_id' => $municipalityId,
-            'is_active' => true, // Only active institutions for registration
+            'wilaya_id' => (int) $wilayaId,
+            'municipality_id' => (int) $municipalityId,
+            'is_active' => true,
         ];
 
-        // Retrieve all matching institutions (not paginated, for dropdown)
+        if ($search = trim((string) $request->query('search', ''))) {
+            $filters['search'] = $search;
+        }
+
+        if ($type = trim((string) $request->query('type', ''))) {
+            $filters['type'] = $type;
+        }
+
         $institutions = $this->institutionService->all($filters);
 
         return $this->success(

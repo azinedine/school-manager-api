@@ -20,6 +20,8 @@ class UpdateInstitutionRequest extends FormRequest
         return [
             'wilaya_id' => ['sometimes', 'integer', 'exists:wilayas,id'],
             'municipality_id' => ['sometimes', 'integer', 'exists:municipalities,id'],
+            'code' => ['nullable', 'string', 'max:50', Rule::unique('institutions', 'code')->whereNull('deleted_at')->ignore($institutionId)],
+            'national_identifier' => ['nullable', 'string', 'max:50', Rule::unique('institutions', 'code')->whereNull('deleted_at')->ignore($institutionId)],
             'name' => [
                 'sometimes',
                 'string',
@@ -35,6 +37,8 @@ class UpdateInstitutionRequest extends FormRequest
             'email' => ['nullable', 'email', 'max:255'],
             'type' => ['sometimes', 'string', Rule::in(['primary', 'middle', 'secondary', 'university', 'vocational', 'other'])],
             'is_active' => ['sometimes', 'boolean'],
+            'is_verified' => ['sometimes', 'boolean'],
+            'verification_notes' => ['nullable', 'string', 'max:500'],
         ];
     }
 

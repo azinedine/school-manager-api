@@ -236,11 +236,18 @@ Route::middleware(['auth:sanctum', 'check.suspended'])->group(function () {
     });
 });
 
+// Public Location API Routes (direct /api/* aliases as well as /api/v1/*)
+Route::get('wilayas', [WilayaController::class, 'index']);
+Route::get('wilayas/{wilaya}/communes', [WilayaController::class, 'municipalities']);
+Route::get('communes/{municipality}/institutions', [InstitutionController::class, 'getByCommune']);
+
 // Public V1 API Routes
 Route::prefix('v1')->group(function () {
     // Location Data
     Route::get('wilayas', [WilayaController::class, 'index']);
     Route::get('wilayas/{wilaya}/municipalities', [WilayaController::class, 'municipalities']);
+    Route::get('wilayas/{wilaya}/communes', [WilayaController::class, 'municipalities']);
+    Route::get('communes/{municipality}/institutions', [InstitutionController::class, 'getByCommune']);
 
     // Core Data
     Route::get('subjects', [\App\Http\Controllers\Api\V1\SubjectController::class, 'index']);

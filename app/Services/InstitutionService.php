@@ -54,6 +54,18 @@ class InstitutionService
      */
     public function create(array $data): Institution
     {
+        if (isset($data['national_identifier']) && ! isset($data['code'])) {
+            $data['code'] = $data['national_identifier'];
+        }
+        unset($data['national_identifier']);
+
+        if (empty($data['wilaya_id']) && ! empty($data['municipality_id'])) {
+            $municipality = Municipality::find($data['municipality_id']);
+            if ($municipality) {
+                $data['wilaya_id'] = $municipality->wilaya_id;
+            }
+        }
+
         // Business rule: Validate municipality belongs to wilaya
         $this->validateMunicipalityBelongsToWilaya($data);
 
@@ -67,6 +79,11 @@ class InstitutionService
      */
     public function update(Institution $institution, array $data): Institution
     {
+        if (isset($data['national_identifier']) && ! isset($data['code'])) {
+            $data['code'] = $data['national_identifier'];
+        }
+        unset($data['national_identifier']);
+
         // Business rule: Validate municipality belongs to wilaya if changing
         if (isset($data['municipality_id']) || isset($data['wilaya_id'])) {
             $this->validateMunicipalityBelongsToWilaya(

@@ -15,6 +15,7 @@ class Institution extends Model
     protected $fillable = [
         'wilaya_id',
         'municipality_id',
+        'code',
         'name',
         'name_ar',
         'address',
@@ -22,11 +23,14 @@ class Institution extends Model
         'email',
         'type',
         'is_active',
+        'is_verified',
+        'verification_notes',
         'allow_parent_messaging',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'is_verified' => 'boolean',
         'allow_parent_messaging' => 'boolean',
     ];
 

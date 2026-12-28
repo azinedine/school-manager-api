@@ -18,6 +18,8 @@ class StoreInstitutionRequest extends FormRequest
         return [
             'wilaya_id' => ['required', 'integer', 'exists:wilayas,id'],
             'municipality_id' => ['required', 'integer', 'exists:municipalities,id'],
+            'code' => ['nullable', 'string', 'max:50', Rule::unique('institutions', 'code')->whereNull('deleted_at')],
+            'national_identifier' => ['nullable', 'string', 'max:50', Rule::unique('institutions', 'code')->whereNull('deleted_at')],
             'name' => [
                 'required',
                 'string',
@@ -32,6 +34,8 @@ class StoreInstitutionRequest extends FormRequest
             'email' => ['nullable', 'email', 'max:255'],
             'type' => ['required', 'string', Rule::in(['primary', 'middle', 'secondary', 'university', 'vocational', 'other'])],
             'is_active' => ['boolean'],
+            'is_verified' => ['boolean'],
+            'verification_notes' => ['nullable', 'string', 'max:500'],
         ];
     }
 

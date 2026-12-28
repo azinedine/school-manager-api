@@ -13,6 +13,7 @@ class Municipality extends Model
 
     protected $fillable = [
         'wilaya_id',
+        'code',
         'name',
         'name_ar',
     ];

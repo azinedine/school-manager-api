@@ -11,8 +11,10 @@ class MunicipalityResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'code' => $this->code,
             'wilaya_id' => $this->wilaya_id,
             'name' => $this->name,
+            'name_fr' => $this->name,
             'name_ar' => $this->name_ar,
             'wilaya' => new WilayaResource($this->whenLoaded('wilaya')),
             'institutions_count' => $this->whenCounted('institutions'),

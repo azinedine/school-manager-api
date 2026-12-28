@@ -13,6 +13,7 @@ class WilayaResource extends JsonResource
             'id' => $this->id,
             'code' => $this->code,
             'name' => $this->name,
+            'name_fr' => $this->name,
             'name_ar' => $this->name_ar,
             'municipalities_count' => $this->whenCounted('municipalities'),
             'institutions_count' => $this->whenCounted('institutions'),
