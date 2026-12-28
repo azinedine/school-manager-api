@@ -115,6 +115,21 @@ Route::middleware(['auth:sanctum', 'check.suspended'])->group(function () {
         Route::delete('admin/parent-links/{parentStudentLink}', [$linkCtrl, 'destroy']);
         Route::post('admin/announcements', [$linkCtrl, 'storeAnnouncement']);
 
+        // AI Teacher Assistant (Teacher-only, quota-limited, teacher-approved drafts)
+        $aiCtrl = \App\Http\Controllers\Api\V1\AiTeacherAssistantController::class;
+        Route::prefix('ai-assistant')->name('ai-assistant.')->group(function () use ($aiCtrl) {
+            Route::get('usage', [$aiCtrl, 'usage'])->name('usage');
+            Route::get('history', [$aiCtrl, 'history'])->name('history');
+            Route::post('lesson-preparation', [$aiCtrl, 'lessonPreparation'])->name('lesson-preparation');
+            Route::post('assessment', [$aiCtrl, 'assessment'])->name('assessment');
+            Route::post('educational-content', [$aiCtrl, 'educationalContent'])->name('educational-content');
+            Route::post('student-analysis', [$aiCtrl, 'studentAnalysis'])->name('student-analysis');
+            Route::patch('generations/{aiGeneration}', [$aiCtrl, 'updateDraft'])->name('update');
+            Route::post('generations/{aiGeneration}/approve', [$aiCtrl, 'approve'])->name('approve');
+            Route::post('generations/{aiGeneration}/save-lesson-prep', [$aiCtrl, 'saveAsLessonPrep'])->name('save-lesson-prep');
+            Route::delete('generations/{aiGeneration}', [$aiCtrl, 'destroy'])->name('destroy');
+        });
+
         // Institutions (Write operations & Restore)
         Route::apiResource('institutions', InstitutionController::class)->except(['index', 'show']);
 

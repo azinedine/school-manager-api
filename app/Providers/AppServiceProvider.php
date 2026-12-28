@@ -36,6 +36,15 @@ class AppServiceProvider extends ServiceProvider
             \App\Repositories\Contracts\LessonRepositoryInterface::class,
             \App\Repositories\LessonRepository::class
         );
+        $this->app->bind(
+            \App\Services\AI\Contracts\AiProviderInterface::class,
+            function () {
+                return match (config('ai.provider', 'gemini')) {
+                    'openai' => new \App\Services\AI\Providers\OpenAiProvider,
+                    default => new \App\Services\AI\Providers\GeminiAiProvider,
+                };
+            }
+        );
     }
 
     /**
