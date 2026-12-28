@@ -87,6 +87,8 @@ class ParentLinkController extends Controller
             'published_at' => now(),
         ]);
 
+        app(\App\Services\NotificationDispatcherService::class)->notifyAnnouncement($announcement);
+
         return response()->json(['data' => $announcement], 201);
     }
 }

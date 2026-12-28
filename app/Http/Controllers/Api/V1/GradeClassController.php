@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Auth;
 use App\Exceptions\AcademicYearException;
 use App\Models\AcademicYear;
 use App\Services\AcademicYearService;
+use App\Services\GradeManagementService;
 
 class GradeClassController extends Controller
 {
@@ -53,6 +54,7 @@ class GradeClassController extends Controller
             'name' => 'required|string|max:100',
             'subject' => 'nullable|string|max:100',
             'grade_level' => 'nullable|string|max:100',
+            'coefficient' => 'sometimes|numeric|min:0.5|max:10',
             'academic_year' => 'nullable|string|max:20',
             'academic_year_id' => 'nullable|integer|exists:academic_years,id',
         ]);
@@ -118,6 +120,7 @@ class GradeClassController extends Controller
             'name' => 'sometimes|string|max:100',
             'subject' => 'nullable|string|max:100',
             'grade_level' => 'nullable|string|max:100',
+            'coefficient' => 'sometimes|numeric|min:0.5|max:10',
         ]);
 
         $gradeClass->update($validated);
@@ -164,5 +167,23 @@ class GradeClassController extends Controller
             'message' => 'All classes deleted successfully',
             'deleted_count' => $count,
         ]);
+    }
+
+    /**
+     * Class performance report (trimester comparisons, ranking if permitted, subject/annual averages).
+     */
+    public function report(Request $request, GradeClass $gradeClass, GradeManagementService $service): JsonResponse
+    {
+        $user = $request->user();
+        $isOwner = (int) $gradeClass->user_id === (int) $user->id;
+        $isInstAdmin = ($user->isAdmin() || $user->isManager())
+            && $user->institution_id !== null
+            && (int) $gradeClass->teacher?->institution_id === (int) $user->institution_id;
+
+        if (! $isOwner && ! $isInstAdmin && ! $user->isSuperAdmin()) {
+            return response()->json(['message' => 'Unauthorized'], 403);
+        }
+
+        return response()->json(['data' => $service->classReport($gradeClass)]);
     }
 }

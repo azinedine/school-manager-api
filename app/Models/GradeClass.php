@@ -16,6 +16,7 @@ class GradeClass extends Model
         'name',
         'subject',
         'grade_level',
+        'coefficient',
         'academic_year',
         'academic_year_id',
     ];
@@ -40,6 +41,10 @@ class GradeClass extends Model
             throw \App\Exceptions\AcademicYearException::locked();
         }
     }
+
+    protected $casts = [
+        'coefficient' => 'float',
+    ];
 
     /**
      * Get the teacher that owns this class.

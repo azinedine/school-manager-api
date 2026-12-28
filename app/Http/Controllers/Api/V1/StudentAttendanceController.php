@@ -39,6 +39,12 @@ class StudentAttendanceController extends Controller
             'recorded_by' => $request->user()->id,
         ]);
 
+        $termCount = StudentAttendanceRecord::where('grade_student_id', $gradeStudent->id)
+            ->where('term', $record->term)
+            ->where('type', $record->type)
+            ->count();
+        app(\App\Services\NotificationDispatcherService::class)->notifyAttendanceRecorded($gradeStudent, $record->type, $termCount);
+
         return (new StudentAttendanceRecordResource($record))->response()->setStatusCode(201);
     }
 

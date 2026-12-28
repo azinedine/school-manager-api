@@ -130,6 +130,17 @@ Route::middleware(['auth:sanctum', 'check.suspended'])->group(function () {
             Route::delete('generations/{aiGeneration}', [$aiCtrl, 'destroy'])->name('destroy');
         });
 
+        // Centralized Notification Center
+        $notifCtrl = \App\Http\Controllers\Api\V1\NotificationController::class;
+        Route::prefix('notifications')->name('notifications.')->group(function () use ($notifCtrl) {
+            Route::get('/', [$notifCtrl, 'index'])->name('index');
+            Route::get('unread-count', [$notifCtrl, 'unreadCount'])->name('unread-count');
+            Route::post('read-all', [$notifCtrl, 'markAllAsRead'])->name('read-all');
+            Route::post('{id}/read', [$notifCtrl, 'markAsRead'])->name('read');
+            Route::get('preferences', [$notifCtrl, 'preferences'])->name('preferences');
+            Route::put('preferences', [$notifCtrl, 'updatePreferences'])->name('preferences.update');
+        });
+
         // Institutions (Write operations & Restore)
         Route::apiResource('institutions', InstitutionController::class)->except(['index', 'show']);
 
@@ -164,6 +175,14 @@ Route::middleware(['auth:sanctum', 'check.suspended'])->group(function () {
         Route::prefix('super-admin')->name('super-admin.')->group(function () {
             Route::get('users', [\App\Http\Controllers\Api\V1\SuperAdminUserController::class, 'index'])->name('users.index');
         });
+
+        // Grading Rules, Reports & Grade Audits
+        Route::get('grading-rules', [\App\Http\Controllers\Api\V1\GradingRuleController::class, 'show']);
+        Route::put('grading-rules', [\App\Http\Controllers\Api\V1\GradingRuleController::class, 'update']);
+        Route::get('grade-classes/{gradeClass}/report', [\App\Http\Controllers\Api\V1\GradeClassController::class, 'report'])
+            ->name('grade-classes.report');
+        Route::get('grade-students/{gradeStudent}/grade-audits', [\App\Http\Controllers\Api\V1\StudentGradeController::class, 'audits'])
+            ->name('grade-students.grade-audits');
 
         // Grades Management Routes (Teacher)
         Route::apiResource('grade-classes', \App\Http\Controllers\Api\V1\GradeClassController::class);

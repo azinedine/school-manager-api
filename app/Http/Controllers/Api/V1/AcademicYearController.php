@@ -79,7 +79,10 @@ class AcademicYearController extends Controller
     {
         $this->authorize('activate', $academicYear);
 
-        return new AcademicYearResource($this->years->activate($academicYear));
+        $activated = $this->years->activate($academicYear);
+        app(\App\Services\NotificationDispatcherService::class)->notifyAcademicYearActivated($activated);
+
+        return new AcademicYearResource($activated);
     }
 
     public function close(AcademicYear $academicYear): AcademicYearResource

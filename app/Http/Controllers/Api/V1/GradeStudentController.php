@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\GradeClass;
 use App\Models\GradeStudent;
+use App\Services\GradeManagementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -13,60 +14,19 @@ use Illuminate\Support\Facades\DB;
 class GradeStudentController extends Controller
 {
     /**
-     * Get all students for a class with their term grades.
+     * Get all students for a class with their term grades and server-computed averages.
      */
-    public function index(Request $request, GradeClass $gradeClass): JsonResponse
+    public function index(Request $request, GradeClass $gradeClass, GradeManagementService $service): JsonResponse
     {
         if ($gradeClass->user_id !== Auth::id()) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
 
-        $term = $request->query('term', 1);
-
-        $students = $gradeClass->students()
-            ->with([
-                'grades' => function ($q) use ($term) {
-                    $q->where('term', $term);
-                },
-                'pedagogicalTracking' => function ($q) use ($term) {
-                    $q->where('term', $term);
-                },
-            ])
-            ->withCount('reports')
-            ->orderBy('sort_order')
-            ->get()
-            ->map(function ($student) use ($term) {
-                // Get or create term grades to ensure they always exist
-                $grades = $student->grades->first() ?? $student->getOrCreateTermGrades($term);
-
-                // Get or create term tracking
-                $tracking = $student->pedagogicalTracking->first() ?? $student->getOrCreateTermTracking($term);
-
-                return [
-                    'id' => $student->id,
-                    'student_number' => $student->student_number,
-                    'last_name' => $student->last_name,
-                    'first_name' => $student->first_name,
-                    'date_of_birth' => $student->date_of_birth?->format('Y-m-d'),
-                    'special_case' => $student->special_case,
-                    'sort_order' => $student->sort_order,
-                    'behavior' => $grades->behavior,
-                    'applications' => $grades->applications,
-                    'notebook' => $grades->notebook,
-                    'assignment' => $grades->assignment,
-                    'exam' => $grades->exam,
-                    // Pedagogical tracking fields
-                    'oral_interrogation' => $tracking->oral_interrogation,
-                    'notebook_checked' => $tracking->notebook_checked,
-                    'last_interrogation_at' => $tracking->last_interrogation_at?->toISOString(),
-                    'last_notebook_check_at' => $tracking->last_notebook_check_at?->toISOString(),
-                    // Report indicator
-                    'reports_count' => $student->reports_count,
-                ];
-            });
+        $term = (int) $request->query('term', 1);
 
         return response()->json([
-            'data' => $students,
+            'data' => $service->classSheet($gradeClass, $term),
+            'rules' => $service->ruleForClass($gradeClass),
         ]);
     }
 
