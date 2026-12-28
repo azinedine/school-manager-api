@@ -206,7 +206,14 @@ class GradeStudentController extends Controller
         }
         $targetClass->assertWritable();
 
+        $fromClassId = $gradeStudent->grade_class_id;
         $maxOrder = $targetClass->students()->max('sort_order') ?? 0;
+        \App\Models\StudentTransfer::create([
+            'grade_student_id' => $gradeStudent->id,
+            'from_class_id' => $fromClassId,
+            'to_class_id' => $targetClass->id,
+            'performed_by' => Auth::id(),
+        ]);
         $gradeStudent->update([
             'grade_class_id' => $validated['grade_class_id'],
             'sort_order' => $maxOrder + 1,

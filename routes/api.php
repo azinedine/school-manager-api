@@ -45,6 +45,30 @@ Route::middleware(['auth:sanctum', 'check.suspended'])->group(function () {
         Route::post('academic-years/{academicYear}/transition', [\App\Http\Controllers\Api\V1\AcademicYearController::class, 'transition'])
             ->name('academic-years.transition');
 
+        // Student 360 profile (policy: GradeStudentPolicy)
+        $profile = \App\Http\Controllers\Api\V1\StudentProfileController::class;
+        Route::get('student-profiles', [$profile, 'index'])->name('student-profiles.index');
+        Route::get('grade-students/{gradeStudent}/profile', [$profile, 'show'])->name('student-profiles.show');
+        Route::get('grade-students/{gradeStudent}/profile/academics', [$profile, 'academics']);
+        Route::get('grade-students/{gradeStudent}/profile/attendance', [$profile, 'attendance']);
+        Route::get('grade-students/{gradeStudent}/profile/behavior', [$profile, 'behavior']);
+        Route::get('grade-students/{gradeStudent}/profile/documents', [$profile, 'documents']);
+        Route::get('grade-students/{gradeStudent}/profile/timeline', [$profile, 'timeline']);
+
+        $attendance = \App\Http\Controllers\Api\V1\StudentAttendanceController::class;
+        Route::post('grade-students/{gradeStudent}/attendance', [$attendance, 'store']);
+        Route::post('grade-students/{gradeStudent}/attendance/import', [$attendance, 'import']);
+        Route::patch('attendance-records/{attendanceRecord}', [$attendance, 'update']);
+        Route::delete('attendance-records/{attendanceRecord}', [$attendance, 'destroy']);
+
+        Route::post('grade-students/{gradeStudent}/notes', [\App\Http\Controllers\Api\V1\StudentNoteController::class, 'store']);
+        Route::delete('student-notes/{studentNote}', [\App\Http\Controllers\Api\V1\StudentNoteController::class, 'destroy']);
+
+        $docs = \App\Http\Controllers\Api\V1\StudentDocumentController::class;
+        Route::post('grade-students/{gradeStudent}/documents', [$docs, 'store']);
+        Route::get('student-documents/{studentDocument}/download', [$docs, 'download']);
+        Route::delete('student-documents/{studentDocument}', [$docs, 'destroy']);
+
         // Institutions (Write operations & Restore)
         Route::apiResource('institutions', InstitutionController::class)->except(['index', 'show']);
 
