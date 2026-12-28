@@ -86,7 +86,15 @@ class UpdateUserProfileRequest extends FormRequest
 
         if (! $isUpdatingSelf && ($currentUser?->isAdmin() || $currentUser?->isManager() || $currentUser?->isSuperAdmin())) {
             $rules['status'] = ['sometimes', 'string', 'in:active,inactive,suspended'];
-            $rules['role'] = ['sometimes', 'string', 'in:admin,manager,teacher,student,parent'];
+            $allowedRoles = $currentUser->isSuperAdmin()
+                ? 'admin,manager,teacher,student,parent'
+                : 'teacher,student,parent';
+            $rules['role'] = ['sometimes', 'string', "in:{$allowedRoles}"];
+        }
+
+        // Only super_admin can reassign institution_id
+        if (! $currentUser?->isSuperAdmin()) {
+            unset($rules['institution_id']);
         }
 
         return $rules;

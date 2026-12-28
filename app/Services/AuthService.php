@@ -12,48 +12,56 @@ class AuthService
      */
     public function register(array $data): array
     {
-        // Accept institution_id directly from frontend
-        $institutionId = $data['institution_id'] ?? null;
+        // Defense-in-depth: never allow super_admin or manager via public registration
+        $allowedPublicRoles = [User::ROLE_ADMIN, User::ROLE_TEACHER, User::ROLE_STUDENT, User::ROLE_PARENT];
+        $role = in_array($data['role'] ?? User::ROLE_STUDENT, $allowedPublicRoles, true)
+            ? ($data['role'] ?? User::ROLE_STUDENT)
+            : User::ROLE_STUDENT;
 
-        $user = User::create([
+        $attributes = [
             'name' => $data['name'],
             'email' => $data['email'],
             'password' => $data['password'],
-            'role' => $data['role'] ?? 'student',
+            'role' => $role,
             'wilaya' => $data['wilaya'] ?? null,
             'municipality' => $data['municipality'] ?? null,
-            'institution_id' => $institutionId,
+            'institution_id' => $data['institution_id'] ?? null,
             'status' => 'active',
+        ];
 
-            // Profile fields
-            'name_ar' => $data['name_ar'] ?? null,
-            'gender' => $data['gender'] ?? null,
-            'date_of_birth' => $data['date_of_birth'] ?? null,
-            'phone' => $data['phone'] ?? null,
-            'address' => $data['address'] ?? null,
+        // Strict role-specific field whitelisting
+        if ($role === User::ROLE_TEACHER) {
+            $attributes += [
+                'name_ar' => $data['name_ar'] ?? null,
+                'gender' => $data['gender'] ?? null,
+                'date_of_birth' => $data['date_of_birth'] ?? null,
+                'phone' => $data['phone'] ?? null,
+                'years_of_experience' => $data['years_of_experience'] ?? null,
+                'employment_status' => 'active',
+                'subjects' => $data['subjects'] ?? null,
+                'levels' => $data['levels'] ?? null,
+            ];
+        } elseif ($role === User::ROLE_STUDENT) {
+            $attributes += [
+                'name_ar' => $data['name_ar'] ?? null,
+                'gender' => $data['gender'] ?? null,
+                'date_of_birth' => $data['date_of_birth'] ?? null,
+                'class' => $data['class'] ?? null,
+            ];
+        } elseif ($role === User::ROLE_PARENT) {
+            $attributes['linked_student_id'] = $data['linked_student_id'] ?? null;
+        } elseif ($role === User::ROLE_ADMIN) {
+            $attributes += [
+                'department' => $data['department'] ?? null,
+                'position' => $data['position'] ?? null,
+                'date_of_hiring' => $data['date_of_hiring'] ?? null,
+                'work_phone' => $data['work_phone'] ?? null,
+                'office_location' => $data['office_location'] ?? null,
+                'notes' => $data['notes'] ?? null,
+            ];
+        }
 
-            // Teacher fields
-            'teacher_id' => $data['teacher_id'] ?? null,
-            'years_of_experience' => $data['years_of_experience'] ?? null,
-            'employment_status' => $data['employment_status'] ?? 'active',
-            'weekly_teaching_load' => $data['weekly_teaching_load'] ?? null,
-            'subjects' => $data['subjects'] ?? null,
-            'levels' => $data['levels'] ?? null,
-            'assigned_classes' => $data['assigned_classes'] ?? null,
-            'groups' => $data['groups'] ?? null,
-
-            // Student fields
-            'class' => $data['class'] ?? null,
-            'linked_student_id' => $data['linked_student_id'] ?? null,
-
-            // Admin fields
-            'department' => $data['department'] ?? null,
-            'position' => $data['position'] ?? null,
-            'date_of_hiring' => $data['date_of_hiring'] ?? null,
-            'work_phone' => $data['work_phone'] ?? null,
-            'office_location' => $data['office_location'] ?? null,
-            'notes' => $data['notes'] ?? null,
-        ]);
+        $user = User::create($attributes);
 
         $token = $user->createToken('auth_token')->plainTextToken;
 

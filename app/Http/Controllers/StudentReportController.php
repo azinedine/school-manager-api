@@ -6,12 +6,25 @@ use App\Http\Resources\StudentReportResource;
 use App\Models\GradeStudent;
 use App\Models\StudentReport;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 class StudentReportController extends Controller
 {
     public function index(Request $request)
     {
+        Gate::authorize('viewAny', StudentReport::class);
+
         $query = StudentReport::with(['student', 'teacher', 'institution']);
+        $user = $request->user();
+
+        if ($user->isSuperAdmin()) {
+            // unrestricted
+        } elseif ($user->isAdmin() || $user->isManager()) {
+            abort_if($user->institution_id === null, 403);
+            $query->where('institution_id', $user->institution_id);
+        } else {
+            $query->where('teacher_id', $user->id);
+        }
 
         if ($request->has('student_id')) {
             $query->where('student_id', $request->student_id);
@@ -37,12 +50,13 @@ class StudentReportController extends Controller
         ]);
 
         // Auto-resolve relationships
-        $student = GradeStudent::findOrFail($validated['student_id']);
-        // Assuming the authenticated user is the teacher
+        $student = GradeStudent::with(['gradeClass.academicYear', 'gradeClass.teacher'])->findOrFail($validated['student_id']);
         $teacher = $request->user();
 
-        // Find institution from student's class
-        $institutionId = $student->grade_class->institution_id ?? 1; // Fallback or logic needed
+        Gate::authorize('createForStudent', [StudentReport::class, $student]);
+
+        $institutionId = $student->gradeClass->teacher?->institution_id ?? $teacher->institution_id;
+        abort_if($institutionId === null, 422, 'Institution is required to file a student report.');
 
         $reportNumber = $this->generateReportNumber($institutionId);
 
@@ -51,15 +65,15 @@ class StudentReportController extends Controller
             'teacher_id' => $teacher->id,
             'student_id' => $student->id,
             'report_number' => $reportNumber,
-            'academic_year' => '2024-2025', // Should be dynamic
+            'academic_year' => $student->gradeClass->academicYear?->name ?? $student->gradeClass->academic_year,
             'report_date' => $validated['report_date'],
             'incident_description' => $validated['incident_description'],
-            'sanctions' => $validated['sanctions'],
+            'sanctions' => $validated['sanctions'] ?? [],
             'other_sanction' => $validated['other_sanction'] ?? null,
             'status' => 'finalized',
             'meta' => [
-                'class_name' => $student->grade_class->name ?? 'Unknown',
-                'student_name' => "$student->first_name $student->last_name",
+                'class_name' => $student->gradeClass->name ?? 'Unknown',
+                'student_name' => "{$student->first_name} {$student->last_name}",
             ],
         ]);
 
@@ -68,12 +82,15 @@ class StudentReportController extends Controller
 
     public function show(StudentReport $studentReport)
     {
+        Gate::authorize('view', $studentReport);
+
         return new StudentReportResource($studentReport->load(['student', 'teacher']));
     }
 
     public function update(Request $request, StudentReport $studentReport)
     {
-        // Add policy check later
+        Gate::authorize('update', $studentReport);
+
         $validated = $request->validate([
             'incident_description' => 'string',
             'sanctions' => 'nullable|array',
@@ -87,6 +104,8 @@ class StudentReportController extends Controller
 
     public function destroy(StudentReport $studentReport)
     {
+        Gate::authorize('delete', $studentReport);
+
         $studentReport->delete();
 
         return response()->noContent();

@@ -31,6 +31,9 @@ class AuthTest extends TestCase
             'password' => 'password',
             'password_confirmation' => 'password',
             'role' => 'student',
+            'name_ar' => 'تلميذ تجريبي',
+            'gender' => 'male',
+            'date_of_birth' => '2012-05-10',
             'class' => '5A',
             'wilaya' => (string) $wilaya->id,
             'municipality' => (string) $municipality->id,
@@ -109,5 +112,71 @@ class AuthTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('data.id', $user->id)
             ->assertJsonPath('data.email', $user->email);
+    }
+
+    public function test_teacher_and_admin_can_register_and_location_mismatch_is_rejected(): void
+    {
+        $wilaya = Wilaya::create(['code' => '16', 'name' => 'Alger', 'name_ar' => 'الجزائر']);
+        $m1 = Municipality::create(['wilaya_id' => $wilaya->id, 'name' => 'Centre']);
+        $m2 = Municipality::create(['wilaya_id' => $wilaya->id, 'name' => 'Hydra']);
+        $inst1 = Institution::create([
+            'name' => 'School 1', 'wilaya_id' => $wilaya->id, 'municipality_id' => $m1->id, 'type' => 'middle', 'is_active' => true,
+        ]);
+
+        // Location mismatch: inst1 is in m1, submitted with m2 -> 422
+        $this->postJson('/api/register', [
+            'name' => 'Teacher One',
+            'email' => 't1@example.com',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
+            'role' => 'teacher',
+            'wilaya' => (string) $wilaya->id,
+            'municipality' => (string) $m2->id,
+            'institution_id' => $inst1->id,
+            'name_ar' => 'أستاذ',
+            'gender' => 'male',
+            'date_of_birth' => '1990-01-01',
+            'phone' => '0550123456',
+            'years_of_experience' => 5,
+            'subjects' => ['arabic'],
+            'levels' => ['1AM'],
+        ])->assertStatus(422)->assertJsonValidationErrors('institution_id');
+
+        // Valid Teacher
+        $this->postJson('/api/register', [
+            'name' => 'Teacher One',
+            'email' => 't1@example.com',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
+            'role' => 'teacher',
+            'wilaya' => (string) $wilaya->id,
+            'municipality' => (string) $m1->id,
+            'institution_id' => $inst1->id,
+            'name_ar' => 'أستاذ',
+            'gender' => 'male',
+            'date_of_birth' => '1990-01-01',
+            'phone' => '0550123456',
+            'years_of_experience' => 5,
+            'subjects' => ['arabic'],
+            'levels' => ['1AM'],
+        ])->assertCreated()->assertJsonPath('user.role', 'teacher');
+
+        // Valid Administrator
+        $this->postJson('/api/register', [
+            'name' => 'Admin One',
+            'email' => 'a1@example.com',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
+            'role' => 'admin',
+            'wilaya' => (string) $wilaya->id,
+            'municipality' => (string) $m1->id,
+            'institution_id' => $inst1->id,
+            'department' => 'Academic Affairs',
+            'position' => 'Principal',
+            'date_of_hiring' => '2020-09-01',
+            'work_phone' => '021000111',
+            'office_location' => 'Building A',
+            'notes' => 'Main administrator',
+        ])->assertCreated()->assertJsonPath('user.role', 'admin');
     }
 }

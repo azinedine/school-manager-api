@@ -22,7 +22,13 @@ class UserPolicy
 
     public function view(User $user, User $model): bool
     {
-        return $user->id === $model->id || $user->isAdmin() || $user->isManager();
+        if ($user->id === $model->id) {
+            return true;
+        }
+
+        return ($user->isAdmin() || $user->isManager())
+            && $user->institution_id !== null
+            && (int) $user->institution_id === (int) $model->institution_id;
     }
 
     public function create(User $user): bool
@@ -37,11 +43,18 @@ class UserPolicy
         }
 
         if ($user->isAdmin()) {
-            return ! $model->isSuperAdmin() && ! $model->isAdmin();
+            return $user->institution_id !== null
+                && (int) $user->institution_id === (int) $model->institution_id
+                && ! $model->isSuperAdmin()
+                && ! $model->isAdmin();
         }
 
         if ($user->isManager()) {
-            return ! $model->isSuperAdmin() && ! $model->isAdmin() && ! $model->isManager();
+            return $user->institution_id !== null
+                && (int) $user->institution_id === (int) $model->institution_id
+                && ! $model->isSuperAdmin()
+                && ! $model->isAdmin()
+                && ! $model->isManager();
         }
 
         return false;
@@ -55,11 +68,18 @@ class UserPolicy
         }
 
         if ($user->isAdmin()) {
-            return ! $model->isSuperAdmin() && ! $model->isAdmin();
+            return $user->institution_id !== null
+                && (int) $user->institution_id === (int) $model->institution_id
+                && ! $model->isSuperAdmin()
+                && ! $model->isAdmin();
         }
 
         if ($user->isManager()) {
-            return ! $model->isSuperAdmin() && ! $model->isAdmin() && ! $model->isManager();
+            return $user->institution_id !== null
+                && (int) $user->institution_id === (int) $model->institution_id
+                && ! $model->isSuperAdmin()
+                && ! $model->isAdmin()
+                && ! $model->isManager();
         }
 
         return false;

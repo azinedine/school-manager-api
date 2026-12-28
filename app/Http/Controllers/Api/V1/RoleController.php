@@ -16,6 +16,7 @@ class RoleController extends Controller
      */
     public function index(Request $request)
     {
+        abort_unless($request->user()?->isSuperAdmin() || $request->user()?->isAdmin(), 403, 'Unauthorized.');
         $query = Role::query();
 
         if ($request->has('search')) {
@@ -47,8 +48,10 @@ class RoleController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(Role $role)
+    public function show(Request $request, Role $role)
     {
+        abort_unless($request->user()?->isSuperAdmin() || $request->user()?->isAdmin(), 403, 'Unauthorized.');
+
         return new RoleResource($role);
     }
 
@@ -71,8 +74,10 @@ class RoleController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Role $role)
+    public function destroy(Request $request, Role $role)
     {
+        abort_unless($request->user()?->isSuperAdmin(), 403, 'Only Super Admin can delete roles.');
+
         // Prevent deleting system roles
         if ($role->is_system) {
             return response()->json([

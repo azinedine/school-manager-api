@@ -32,7 +32,10 @@ class UserController extends Controller
             $query->where('role', $request->role);
         }
 
-        if ($request->has('institution_id')) {
+        if (! $request->user()->isSuperAdmin()) {
+            abort_if($request->user()->institution_id === null, 403);
+            $query->where('institution_id', $request->user()->institution_id);
+        } elseif ($request->has('institution_id')) {
             $query->where('institution_id', $request->institution_id);
         }
 

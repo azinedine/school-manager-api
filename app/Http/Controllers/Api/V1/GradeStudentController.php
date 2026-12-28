@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class GradeStudentController extends Controller
 {
@@ -197,7 +198,7 @@ class GradeStudentController extends Controller
 
         $validated = $request->validate([
             'order' => 'required|array',
-            'order.*' => 'uuid|exists:grade_students,id',
+            'order.*' => ['uuid', Rule::exists('grade_students', 'id')->where('grade_class_id', $gradeClass->id)],
         ]);
 
         DB::transaction(function () use ($validated) {
