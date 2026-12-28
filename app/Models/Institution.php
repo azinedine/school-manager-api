@@ -22,10 +22,12 @@ class Institution extends Model
         'email',
         'type',
         'is_active',
+        'allow_parent_messaging',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'allow_parent_messaging' => 'boolean',
     ];
 
     /**

@@ -121,6 +121,18 @@ class User extends Authenticatable
         return $this->role === self::ROLE_TEACHER;
     }
 
+    public function isParent(): bool
+    {
+        return $this->role === self::ROLE_PARENT;
+    }
+
+    public function linkedChildren()
+    {
+        return $this->belongsToMany(GradeStudent::class, 'parent_student_links', 'parent_id', 'grade_student_id')
+            ->withPivot('relationship')
+            ->withTimestamps();
+    }
+
     public function institution()
     {
         return $this->belongsTo(Institution::class);

@@ -94,6 +94,27 @@ Route::middleware(['auth:sanctum', 'check.suspended'])->group(function () {
         Route::patch('remediations/{remediationActivity}', [$remCtrl, 'update']);
         Route::patch('remediations/{remediationActivity}/students/{gradeStudent}', [$remCtrl, 'updateStudentProgress']);
 
+        // Parent Portal (strict ParentChildPolicy on every child endpoint)
+        $parentCtrl = \App\Http\Controllers\Api\V1\ParentPortalController::class;
+        Route::prefix('parent')->name('parent.')->group(function () use ($parentCtrl) {
+            Route::get('children', [$parentCtrl, 'children'])->name('children');
+            Route::get('children/{gradeStudent}/overview', [$parentCtrl, 'overview'])->name('children.overview');
+            Route::get('children/{gradeStudent}/academics', [$parentCtrl, 'academics'])->name('children.academics');
+            Route::get('children/{gradeStudent}/attendance', [$parentCtrl, 'attendance'])->name('children.attendance');
+            Route::get('children/{gradeStudent}/behavior', [$parentCtrl, 'behavior'])->name('children.behavior');
+            Route::get('children/{gradeStudent}/report', [$parentCtrl, 'report'])->name('children.report');
+            Route::get('notifications', [$parentCtrl, 'notifications'])->name('notifications');
+            Route::get('announcements', [$parentCtrl, 'announcements'])->name('announcements');
+            Route::get('messages', [$parentCtrl, 'messages'])->name('messages');
+            Route::post('messages', [$parentCtrl, 'sendMessage'])->name('messages.send');
+        });
+
+        // Admin parent-child linking & announcements
+        $linkCtrl = \App\Http\Controllers\Api\V1\ParentLinkController::class;
+        Route::post('admin/parent-links', [$linkCtrl, 'store']);
+        Route::delete('admin/parent-links/{parentStudentLink}', [$linkCtrl, 'destroy']);
+        Route::post('admin/announcements', [$linkCtrl, 'storeAnnouncement']);
+
         // Institutions (Write operations & Restore)
         Route::apiResource('institutions', InstitutionController::class)->except(['index', 'show']);
 
