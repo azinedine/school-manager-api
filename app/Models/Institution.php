@@ -19,6 +19,10 @@ class Institution extends Model
         'name',
         'name_ar',
         'address',
+        'latitude',
+        'longitude',
+        'source',
+        'source_reference',
         'phone',
         'email',
         'type',
@@ -30,6 +34,8 @@ class Institution extends Model
     ];
 
     protected $casts = [
+        'latitude' => 'float',
+        'longitude' => 'float',
         'is_active' => 'boolean',
         'is_verified' => 'boolean',
         'allow_parent_messaging' => 'boolean',

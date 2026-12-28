@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Models\Institution;
+use App\Models\InstitutionImportLog;
 use App\Models\Municipality;
 use App\Models\Wilaya;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -14,18 +16,25 @@ class InstitutionImportService
     public const SOURCE_OFFICIAL_MINISTRY = 'official_ministry';
     public const SOURCE_OFFICIAL_BULLETIN = 'official_bulletin';
     public const SOURCE_COMMUNITY = 'community_osm_geoalgeria';
+    public const SOURCE_DATA_DZ_ECOLES = 'data-dz/ecoles';
 
     /**
      * Import institutional records safely and idempotently.
      *
      * @param  array<int, array<string, mixed>>  $records
      */
-    public function import(array $records, string $sourceType = self::SOURCE_COMMUNITY): array
-    {
+    public function import(
+        array $records,
+        string $sourceType = self::SOURCE_COMMUNITY,
+        bool $onlyMiddleAndSecondary = true,
+        bool $dryRun = false,
+        ?string $sourceUrl = null
+    ): array {
         if (! in_array($sourceType, [
             self::SOURCE_OFFICIAL_MINISTRY,
             self::SOURCE_OFFICIAL_BULLETIN,
             self::SOURCE_COMMUNITY,
+            self::SOURCE_DATA_DZ_ECOLES,
         ], true)) {
             throw ValidationException::withMessages([
                 'source_type' => ['Invalid import source type.'],
@@ -36,57 +45,115 @@ class InstitutionImportService
 
         $summary = [
             'source_type' => $sourceType,
+            'dry_run' => $dryRun,
             'total' => count($records),
+            'middle_count' => 0,
+            'secondary_count' => 0,
             'created' => 0,
             'updated' => 0,
             'skipped' => 0,
             'duplicates_detected' => 0,
+            'unmatched_count' => 0,
             'flagged_missing' => 0,
+            'unmatched_samples' => [],
             'errors' => [],
         ];
 
         $wilayasByCode = Wilaya::all()->keyBy('code');
+        $municipalitiesByWilaya = Municipality::all()->groupBy('wilaya_id');
 
-        DB::transaction(function () use ($records, $isOfficial, $wilayasByCode, &$summary) {
+        // Pre-index existing institutions for fast duplicate detection across 4,000+ rows
+        $existingAll = Institution::withTrashed()->get();
+        $byCode = [];
+        $bySourceRef = [];
+        $byCommuneType = [];
+
+        foreach ($existingAll as $inst) {
+            if ($inst->code) {
+                $byCode[$inst->code] = $inst;
+            }
+            if ($inst->source_reference) {
+                $bySourceRef[$inst->source_reference] = $inst;
+            }
+            $byCommuneType[$inst->municipality_id.'|'.$inst->type][] = $inst;
+        }
+
+        $runner = function () use (
+            $records,
+            $sourceType,
+            $isOfficial,
+            $onlyMiddleAndSecondary,
+            $dryRun,
+            $sourceUrl,
+            $wilayasByCode,
+            $municipalitiesByWilaya,
+            &$byCode,
+            &$bySourceRef,
+            &$byCommuneType,
+            &$summary
+        ) {
             foreach ($records as $index => $row) {
-                $type = strtolower(trim((string) ($row['institution_type'] ?? $row['type'] ?? '')));
-                if (! in_array($type, ['middle', 'secondary', 'primary'], true)) {
+                $type = $this->mapCycleToType((string) ($row['institution_type'] ?? $row['type'] ?? $row['cycle'] ?? ''));
+                if (! $type) {
                     $summary['skipped']++;
-                    $summary['errors'][] = "Row {$index}: unsupported institution_type '{$type}'.";
                     continue;
+                }
+
+                if ($onlyMiddleAndSecondary && ! in_array($type, ['middle', 'secondary'], true)) {
+                    $summary['skipped']++;
+                    continue;
+                }
+
+                if ($type === 'middle') {
+                    $summary['middle_count']++;
+                } elseif ($type === 'secondary') {
+                    $summary['secondary_count']++;
                 }
 
                 $nationalId = trim((string) ($row['national_identifier'] ?? $row['code'] ?? ''));
                 $nameFr = trim((string) ($row['name_fr'] ?? $row['name'] ?? ''));
                 $nameAr = trim((string) ($row['name_ar'] ?? ''));
 
-                // Never fabricate institution names
                 if ($nameFr === '' && $nameAr === '') {
                     $summary['skipped']++;
                     $summary['flagged_missing']++;
-                    $summary['errors'][] = "Row {$index}: missing both Arabic and French institution names.";
-                    continue;
-                }
-
-                $municipality = $this->resolveMunicipality($row, $wilayasByCode);
-                if (! $municipality) {
-                    $summary['skipped']++;
-                    $summary['errors'][] = "Row {$index}: unable to resolve valid wilaya/commune.";
-                    continue;
-                }
-
-                // Detect duplicates via national_identifier first, then normalized name within commune
-                $existing = $nationalId !== ''
-                    ? Institution::withTrashed()->where('code', $nationalId)->first()
-                    : null;
-
-                if (! $existing) {
-                    $existing = $this->findDuplicateInCommune($municipality->id, $nameFr, $nameAr, $type);
-                    if ($existing && $nationalId !== '' && $existing->code && $existing->code !== $nationalId) {
-                        $summary['duplicates_detected']++;
+                    if (count($summary['errors']) < 50) {
+                        $summary['errors'][] = "Row {$index}: missing both Arabic and French institution names.";
                     }
+                    continue;
+                }
+
+                $sourceRef = $this->extractSourceReference($row);
+                $sourceLabel = $this->extractSourceLabel($row, $sourceType);
+
+                $municipality = $this->resolveMunicipality($row, $wilayasByCode, $municipalitiesByWilaya);
+                if (! $municipality) {
+                    $summary['unmatched_count']++;
+                    $summary['skipped']++;
+                    if (count($summary['unmatched_samples']) < 50) {
+                        $summary['unmatched_samples'][] = [
+                            'id' => $row['id'] ?? $index,
+                            'name' => $nameFr ?: $nameAr,
+                            'wilaya_code' => $row['wilaya_code'] ?? null,
+                            'commune' => $row['commune'] ?? $row['commune_name'] ?? null,
+                            'commune_ar' => $row['commune_ar'] ?? null,
+                            'type' => $type,
+                        ];
+                    }
+                    continue;
+                }
+
+                $existing = null;
+                if ($nationalId !== '' && isset($byCode[$nationalId])) {
+                    $existing = $byCode[$nationalId];
+                } elseif ($sourceRef !== null && isset($bySourceRef[$sourceRef])) {
+                    $existing = $bySourceRef[$sourceRef];
                 } else {
-                    $summary['duplicates_detected']++;
+                    $existing = $this->findDuplicateInCommune(
+                        $byCommuneType[$municipality->id.'|'.$type] ?? [],
+                        $nameFr,
+                        $nameAr
+                    );
                 }
 
                 $missingFlags = [];
@@ -107,15 +174,25 @@ class InstitutionImportService
 
                 $notes = ! empty($missingFlags)
                     ? 'Flagged for admin review: '.implode(', ', $missingFlags)
-                    : ($isOfficial ? 'Verified official record.' : 'Community dataset — requires official verification.');
+                    : ($isOfficial ? 'Verified official record.' : 'Imported from OpenStreetMap / GeoAlgeria (ODbL-1.0) — requires official verification.');
+
+                $lat = isset($row['lat']) ? (float) $row['lat'] : (isset($row['latitude']) ? (float) $row['latitude'] : null);
+                $lng = isset($row['lng']) ? (float) $row['lng'] : (isset($row['longitude']) ? (float) $row['longitude'] : null);
 
                 if ($existing) {
-                    // Preserve verified official data; only reconcile missing fields or upgrade from official source
+                    $summary['duplicates_detected']++;
+
+                    if ($dryRun) {
+                        $summary['updated']++;
+                        continue;
+                    }
+
+                    // Never overwrite verified production records with lower-confidence community data
                     $updates = [];
                     if ($nationalId !== '' && (! $existing->code || $isOfficial)) {
                         $updates['code'] = $nationalId;
                     }
-                    if ($nameFr !== '' && (! $existing->name || $isOfficial)) {
+                    if ($nameFr !== '' && (! $existing->name || ($isOfficial && $existing->verification_status !== 'verified'))) {
                         $updates['name'] = $nameFr;
                     }
                     if ($nameAr !== '' && (! $existing->name_ar || $isOfficial)) {
@@ -123,6 +200,16 @@ class InstitutionImportService
                     }
                     if (! empty($row['address']) && (! $existing->address || $isOfficial)) {
                         $updates['address'] = trim((string) $row['address']);
+                    }
+                    if ($lat !== null && $lng !== null && ($existing->latitude === null || $existing->longitude === null)) {
+                        $updates['latitude'] = $lat;
+                        $updates['longitude'] = $lng;
+                    }
+                    if ($sourceRef !== null && ! $existing->source_reference) {
+                        $updates['source_reference'] = $sourceRef;
+                    }
+                    if (! $existing->source) {
+                        $updates['source'] = $sourceLabel;
                     }
                     if ($isOfficial && $existing->verification_status !== 'verified') {
                         $updates['is_verified'] = $verificationStatus === 'verified';
@@ -139,7 +226,12 @@ class InstitutionImportService
                     continue;
                 }
 
-                Institution::create([
+                if ($dryRun) {
+                    $summary['created']++;
+                    continue;
+                }
+
+                $created = Institution::create([
                     'code' => $nationalId !== '' ? $nationalId : null,
                     'wilaya_id' => $municipality->wilaya_id,
                     'municipality_id' => $municipality->id,
@@ -147,19 +239,92 @@ class InstitutionImportService
                     'name_ar' => $nameAr !== '' ? $nameAr : null,
                     'type' => $type,
                     'address' => ! empty($row['address']) ? trim((string) $row['address']) : null,
+                    'latitude' => $lat,
+                    'longitude' => $lng,
+                    'source' => $sourceLabel,
+                    'source_reference' => $sourceRef,
                     'is_active' => (bool) ($row['is_active'] ?? true),
                     'is_verified' => $verificationStatus === 'verified',
                     'verification_status' => $verificationStatus,
                     'verification_notes' => $notes,
                 ]);
+
+                if ($created->code) {
+                    $byCode[$created->code] = $created;
+                }
+                if ($created->source_reference) {
+                    $bySourceRef[$created->source_reference] = $created;
+                }
+                $byCommuneType[$created->municipality_id.'|'.$created->type][] = $created;
+
                 $summary['created']++;
             }
-        });
+
+            if (! $dryRun) {
+                InstitutionImportLog::create([
+                    'source' => $sourceType,
+                    'source_url' => $sourceUrl,
+                    'total_records' => $summary['total'],
+                    'middle_count' => $summary['middle_count'],
+                    'secondary_count' => $summary['secondary_count'],
+                    'created_count' => $summary['created'],
+                    'updated_count' => $summary['updated'],
+                    'skipped_count' => $summary['skipped'],
+                    'duplicate_count' => $summary['duplicates_detected'],
+                    'unmatched_count' => $summary['unmatched_count'],
+                    'unmatched_samples' => $summary['unmatched_samples'],
+                    'errors' => $summary['errors'],
+                    'synced_at' => now(),
+                ]);
+
+                Cache::put('institutions:cache_version', (int) Cache::get('institutions:cache_version', 1) + 1, 3600);
+            }
+        };
+
+        if ($dryRun) {
+            $runner();
+        } else {
+            DB::transaction($runner);
+        }
 
         return $summary;
     }
 
-    private function resolveMunicipality(array $row, $wilayasByCode): ?Municipality
+    private function mapCycleToType(string $raw): ?string
+    {
+        return match (strtolower(trim($raw))) {
+            'middle', 'moyen', 'cem' => 'middle',
+            'secondary', 'secondaire', 'lycee', 'lycée', 'high' => 'secondary',
+            'primary', 'primaire' => 'primary',
+            default => null,
+        };
+    }
+
+    private function extractSourceReference(array $row): ?string
+    {
+        if (! empty($row['source_reference'])) {
+            return trim((string) $row['source_reference']);
+        }
+        if (! empty($row['refs']['osm'])) {
+            return 'osm:'.trim((string) $row['refs']['osm']);
+        }
+        if (! empty($row['id'])) {
+            return 'data-dz:'.trim((string) $row['id']);
+        }
+
+        return null;
+    }
+
+    private function extractSourceLabel(array $row, string $fallbackSource): string
+    {
+        if (! empty($row['source'])) {
+            return $fallbackSource.' ('.trim((string) $row['source']).')';
+        }
+
+        return $fallbackSource;
+    }
+
+    private function resolveMunicipality(array $row, $wilayasByCode, $municipalitiesByWilaya): ?Municipality
     {
         if (! empty($row['commune_id']) || ! empty($row['municipality_id'])) {
             return Municipality::find((int) ($row['commune_id'] ?? $row['municipality_id']));
@@ -171,40 +336,53 @@ class InstitutionImportService
             return null;
         }
 
-        $communeName = trim((string) ($row['commune_name'] ?? $row['commune'] ?? ''));
-        if ($communeName === '') {
-            return null;
-        }
+        $candidates = $municipalitiesByWilaya->get($wilaya->id, collect());
+        $communeFr = trim((string) ($row['commune'] ?? $row['commune_name'] ?? ''));
+        $communeAr = trim((string) ($row['commune_ar'] ?? ''));
 
-        $normTarget = $this->normalize($communeName);
+        $normFr = $this->normalize($communeFr);
+        $normAr = $this->normalizeArabic($communeAr);
 
-        return Municipality::where('wilaya_id', $wilaya->id)
-            ->get()
-            ->first(fn (Municipality $m) => $this->normalize($m->name) === $normTarget || $m->name_ar === $communeName);
+        return $candidates->first(function (Municipality $m) use ($normFr, $normAr, $communeAr) {
+            if ($normFr !== '' && $this->normalize($m->name) === $normFr) {
+                return true;
+            }
+            if ($communeAr !== '' && $m->name_ar && ($m->name_ar === $communeAr || $this->normalizeArabic($m->name_ar) === $normAr)) {
+                return true;
+            }
+
+            return false;
+        });
     }
 
-    private function findDuplicateInCommune(int $municipalityId, string $nameFr, string $nameAr, string $type): ?Institution
+    private function findDuplicateInCommune(array $candidates, string $nameFr, string $nameAr): ?Institution
     {
         $normFr = $this->normalize($nameFr);
+        $normAr = $this->normalizeArabic($nameAr);
 
-        return Institution::withTrashed()
-            ->where('municipality_id', $municipalityId)
-            ->where('type', $type)
-            ->get()
-            ->first(function (Institution $inst) use ($normFr, $nameAr) {
-                if ($normFr !== '' && $this->normalize($inst->name) === $normFr) {
-                    return true;
-                }
-                if ($nameAr !== '' && $inst->name_ar === $nameAr) {
-                    return true;
-                }
+        foreach ($candidates as $inst) {
+            if ($normFr !== '' && $this->normalize($inst->name) === $normFr) {
+                return $inst;
+            }
+            if ($normAr !== '' && $inst->name_ar && $this->normalizeArabic($inst->name_ar) === $normAr) {
+                return $inst;
+            }
+        }
 
-                return false;
-            });
+        return null;
     }
 
     private function normalize(string $value): string
     {
         return preg_replace('/[^a-z0-9]/', '', strtolower(Str::ascii($value))) ?? '';
+    }
+
+    private function normalizeArabic(string $value): string
+    {
+        $v = str_replace(['أ', 'إ', 'آ'], 'ا', trim($value));
+        $v = str_replace(['ة', 'ى', 'ـ'], ['ه', 'ي', ''], $v);
+        $v = preg_replace('/^بلديه\s+/u', '', $v) ?? $v;
+
+        return preg_replace('/\s+/u', '', $v) ?? $v;
     }
 }

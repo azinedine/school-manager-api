@@ -258,4 +258,46 @@ class AlgeriaLocationTest extends TestCase
         $this->assertEquals('verified', $inst->verification_status);
         $this->assertTrue($inst->is_verified);
     }
+
+    public function test_data_quality_dashboard_export_and_commune_pagination(): void
+    {
+        $this->seed(WilayaMunicipalitySeeder::class);
+
+        $wilaya = Wilaya::where('code', '16')->firstOrFail();
+        $commune = $wilaya->municipalities()->firstOrFail();
+
+        Institution::create([
+            'wilaya_id' => $wilaya->id, 'municipality_id' => $commune->id,
+            'name' => 'CEM Alpha', 'type' => 'middle', 'is_active' => true, 'is_verified' => false, 'verification_status' => 'unverified',
+        ]);
+        Institution::create([
+            'wilaya_id' => $wilaya->id, 'municipality_id' => $commune->id,
+            'name' => 'CEM Beta', 'type' => 'middle', 'is_active' => true, 'is_verified' => true, 'verification_status' => 'verified',
+        ]);
+
+        // Paginated & searched commune institutions
+        $this->getJson("/api/v1/communes/{$commune->id}/institutions?type=middle&per_page=1&page=1")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonPath('meta.last_page', 2);
+
+        $this->getJson("/api/v1/communes/{$commune->id}/institutions?type=middle&search=Beta")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.name', 'CEM Beta');
+
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $this->actingAs($teacher)->getJson('/api/v1/institutions/data-quality')->assertForbidden();
+
+        $superAdmin = User::factory()->create(['role' => 'super_admin']);
+        $this->actingAs($superAdmin)->getJson('/api/v1/institutions/data-quality')
+            ->assertOk()
+            ->assertJsonPath('data.summary.middle_count', 2)
+            ->assertJsonPath('data.summary.unverified_count', 1);
+
+        $this->actingAs($superAdmin)->getJson('/api/v1/institutions/export')
+            ->assertOk()
+            ->assertJsonPath('data.count', 2);
+    }
 }

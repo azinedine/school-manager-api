@@ -38,6 +38,7 @@ class UpdateInstitutionRequest extends FormRequest
             'type' => ['sometimes', 'string', Rule::in(['primary', 'middle', 'secondary', 'university', 'vocational', 'other'])],
             'is_active' => ['sometimes', 'boolean'],
             'is_verified' => ['sometimes', 'boolean'],
+            'verification_status' => ['sometimes', 'string', Rule::in(['verified', 'unverified', 'pending_review'])],
             'verification_notes' => ['nullable', 'string', 'max:500'],
         ];
     }

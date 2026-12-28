@@ -9,9 +9,12 @@ class ImportInstitutionsCommand extends Command
 {
     protected $signature = 'institutions:import
         {file : Path to JSON file containing institution records}
-        {--source=community_osm_geoalgeria : Source type (official_ministry|official_bulletin|community_osm_geoalgeria)}';
+        {--source=data-dz/ecoles : Source identifier (data-dz/ecoles|official_ministry|official_bulletin|community_osm_geoalgeria)}
+        {--source-url=https://www.data-dz.com/datasets/ecoles : Attribution source URL}
+        {--all-levels : Include primary/other levels instead of middle & secondary only}
+        {--dry-run : Preview import counts without writing to the database}';
 
-    protected $description = 'Idempotently import educational institutions with duplicate detection and verification flagging';
+    protected $description = 'Idempotently import educational institutions with duplicate detection, provenance, and verification flagging';
 
     public function handle(InstitutionImportService $importService): int
     {
@@ -31,15 +34,26 @@ class ImportInstitutionsCommand extends Command
             return self::FAILURE;
         }
 
-        $summary = $importService->import($records, (string) $this->option('source'));
+        $summary = $importService->import(
+            $records,
+            (string) $this->option('source'),
+            ! $this->option('all-levels'),
+            (bool) $this->option('dry-run'),
+            (string) $this->option('source-url')
+        );
 
         $this->info(sprintf(
-            'Import complete (%s): created=%d, updated=%d, skipped=%d, duplicates=%d, flagged_missing=%d',
+            'Import %s (%s): total=%d, middle=%d, secondary=%d, created=%d, updated=%d, skipped=%d, duplicates=%d, unmatched=%d, flagged_missing=%d',
+            $summary['dry_run'] ? 'PREVIEW' : 'COMPLETE',
             $summary['source_type'],
+            $summary['total'],
+            $summary['middle_count'],
+            $summary['secondary_count'],
             $summary['created'],
             $summary['updated'],
             $summary['skipped'],
             $summary['duplicates_detected'],
+            $summary['unmatched_count'],
             $summary['flagged_missing']
         ));
 

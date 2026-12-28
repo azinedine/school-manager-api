@@ -8,12 +8,16 @@ use App\Http\Requests\Institution\StoreInstitutionRequest;
 use App\Http\Requests\Institution\UpdateInstitutionRequest;
 use App\Http\Resources\InstitutionResource;
 use App\Models\Institution;
+use App\Models\InstitutionAudit;
+use App\Models\InstitutionImportLog;
 use App\Models\Municipality;
+use App\Models\Wilaya;
 use App\Services\InstitutionImportService;
 use App\Services\InstitutionService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
@@ -70,6 +74,13 @@ class InstitutionController extends Controller
     {
         $institution = $this->institutionService->create($request->validated());
 
+        InstitutionAudit::create([
+            'institution_id' => $institution->id,
+            'user_id' => $request->user()?->id,
+            'action' => 'created',
+            'changes' => $request->validated(),
+        ]);
+
         return $this->created(
             new InstitutionResource($institution),
             'Institution created successfully'
@@ -100,7 +111,15 @@ class InstitutionController extends Controller
      */
     public function update(UpdateInstitutionRequest $request, Institution $institution): JsonResponse
     {
+        $before = $institution->only(['name', 'name_ar', 'type', 'wilaya_id', 'municipality_id', 'is_active', 'is_verified', 'verification_status']);
         $institution = $this->institutionService->update($institution, $request->validated());
+
+        InstitutionAudit::create([
+            'institution_id' => $institution->id,
+            'user_id' => $request->user()?->id,
+            'action' => 'updated',
+            'changes' => ['before' => $before, 'after' => $request->validated()],
+        ]);
 
         return $this->success(
             new InstitutionResource($institution),
@@ -148,6 +167,8 @@ class InstitutionController extends Controller
         $validated = $request->validate([
             'type' => ['sometimes', 'string', Rule::in(['middle', 'secondary', 'primary', 'university', 'vocational', 'other'])],
             'search' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:200'],
+            'page' => ['sometimes', 'integer', 'min:1'],
         ]);
 
         $filters = [
@@ -164,12 +185,114 @@ class InstitutionController extends Controller
             $filters['type'] = $validated['type'];
         }
 
+        if (isset($validated['per_page']) || isset($validated['page'])) {
+            $perPage = (int) ($validated['per_page'] ?? 50);
+            $paginator = $this->institutionService->list($filters, $perPage);
+
+            return $this->successWithPagination(
+                InstitutionResource::collection($paginator)->resource,
+                'Institutions retrieved successfully'
+            );
+        }
+
         $institutions = $this->institutionService->all($filters);
 
         return $this->success(
             InstitutionResource::collection($institutions),
             'Institutions retrieved successfully'
         );
+    }
+
+    /**
+     * Admin-only data quality summary for imported and manual institutions.
+     *
+     * GET /api/v1/institutions/data-quality
+     */
+    public function dataQuality(Request $request): JsonResponse
+    {
+        abort_unless($request->user()?->isSuperAdmin() || $request->user()?->isAdmin(), 403);
+
+        $total = Institution::count();
+        $middleCount = Institution::where('type', 'middle')->count();
+        $secondaryCount = Institution::where('type', 'secondary')->count();
+        $unverifiedCount = Institution::where('verification_status', '!=', 'verified')
+            ->orWhere('is_verified', false)
+            ->count();
+
+        $missingLocationCount = Institution::whereNull('wilaya_id')
+            ->orWhereNull('municipality_id')
+            ->count();
+
+        $duplicateGroups = DB::table('institutions')
+            ->select('municipality_id', 'type', 'name', DB::raw('COUNT(*) as cnt'))
+            ->whereNull('deleted_at')
+            ->groupBy('municipality_id', 'type', 'name')
+            ->having('cnt', '>', 1)
+            ->count();
+
+        $byWilaya = Wilaya::select('id', 'code', 'name', 'name_ar')
+            ->withCount([
+                'institutions as total_institutions',
+                'institutions as middle_count' => fn ($q) => $q->where('type', 'middle'),
+                'institutions as secondary_count' => fn ($q) => $q->where('type', 'secondary'),
+                'institutions as unverified_count' => fn ($q) => $q->where('is_verified', false),
+            ])
+            ->orderBy('code')
+            ->get();
+
+        $byCommune = Municipality::select('id', 'wilaya_id', 'name', 'name_ar')
+            ->with('wilaya:id,code,name,name_ar')
+            ->whereHas('institutions')
+            ->withCount([
+                'institutions as total_institutions',
+                'institutions as middle_count' => fn ($q) => $q->where('type', 'middle'),
+                'institutions as secondary_count' => fn ($q) => $q->where('type', 'secondary'),
+            ])
+            ->orderByDesc('total_institutions')
+            ->limit(50)
+            ->get();
+
+        $lastSync = InstitutionImportLog::latest('synced_at')->first();
+        $recentAudits = InstitutionAudit::with(['institution:id,name,name_ar', 'user:id,name'])
+            ->latest()
+            ->limit(20)
+            ->get();
+
+        return $this->success([
+            'summary' => [
+                'total_institutions' => $total,
+                'middle_count' => $middleCount,
+                'secondary_count' => $secondaryCount,
+                'unverified_count' => $unverifiedCount,
+                'missing_location_count' => $missingLocationCount,
+                'duplicate_groups_count' => $duplicateGroups,
+            ],
+            'by_wilaya' => $byWilaya,
+            'top_communes' => $byCommune,
+            'last_sync' => $lastSync,
+            'recent_audits' => $recentAudits,
+            'attribution' => 'OpenStreetMap / GeoAlgeria via data-dz.com (ODbL-1.0)',
+        ], 'Institution data quality metrics retrieved successfully');
+    }
+
+    /**
+     * Export institutions dataset with ODbL attribution metadata.
+     *
+     * GET /api/v1/institutions/export
+     */
+    public function export(Request $request): JsonResponse
+    {
+        abort_unless($request->user()?->isSuperAdmin() || $request->user()?->isAdmin(), 403);
+
+        $filters = $request->only(['wilaya_id', 'municipality_id', 'type', 'is_verified', 'is_active']);
+        $institutions = $this->institutionService->all($filters);
+
+        return $this->success([
+            'attribution' => 'OpenStreetMap / GeoAlgeria via data-dz.com (ODbL-1.0)',
+            'exported_at' => now()->toIso8601String(),
+            'count' => $institutions->count(),
+            'institutions' => InstitutionResource::collection($institutions),
+        ], 'Institutions exported successfully');
     }
 
     /**

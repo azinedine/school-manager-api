@@ -142,6 +142,10 @@ Route::middleware(['auth:sanctum', 'check.suspended'])->group(function () {
         });
 
         // Institutions (Write operations & Restore)
+        Route::get('institutions/data-quality', [InstitutionController::class, 'dataQuality'])
+            ->name('institutions.data-quality');
+        Route::get('institutions/export', [InstitutionController::class, 'export'])
+            ->name('institutions.export');
         Route::apiResource('institutions', InstitutionController::class)->except(['index', 'show']);
         Route::post('institutions/import', [InstitutionController::class, 'import'])
             ->name('institutions.import');
