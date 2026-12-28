@@ -51,7 +51,7 @@ class UserResource extends JsonResource
             'linkedStudentId' => $this->linked_student_id,
 
             // Extended Profile
-            'name_ar' => $this->name_ar,
+            'name_ar' => $this->name_ar ?? $this->name,
             'gender' => $this->gender,
             'date_of_birth' => $this->date_of_birth,
             'address' => $this->address,

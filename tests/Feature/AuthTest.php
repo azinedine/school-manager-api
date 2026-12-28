@@ -26,12 +26,11 @@ class AuthTest extends TestCase
         ]);
 
         $response = $this->postJson('/api/register', [
-            'name' => 'Test User',
+            'name' => 'تلميذ تجريبي',
             'email' => 'test@example.com',
             'password' => 'password',
             'password_confirmation' => 'password',
             'role' => 'student',
-            'name_ar' => 'تلميذ تجريبي',
             'gender' => 'male',
             'date_of_birth' => '2012-05-10',
             'class' => '5A',
@@ -45,9 +44,16 @@ class AuthTest extends TestCase
                 'access_token',
                 'token_type',
                 'user' => ['id', 'name', 'email'],
-            ]);
+            ])
+            ->assertJsonPath('user.name', 'تلميذ تجريبي')
+            ->assertJsonPath('user.name_ar', 'تلميذ تجريبي');
 
-        $this->assertDatabaseHas('users', ['email' => 'test@example.com']);
+        $this->assertDatabaseHas('users', [
+            'email' => 'test@example.com',
+            'name' => 'تلميذ تجريبي',
+            'gender' => 'male',
+            'date_of_birth' => '2012-05-10',
+        ]);
     }
 
     public function test_user_can_login()
@@ -133,7 +139,6 @@ class AuthTest extends TestCase
             'wilaya' => (string) $wilaya->id,
             'municipality' => (string) $m2->id,
             'institution_id' => $inst1->id,
-            'name_ar' => 'أستاذ',
             'gender' => 'male',
             'date_of_birth' => '1990-01-01',
             'phone' => '0550123456',

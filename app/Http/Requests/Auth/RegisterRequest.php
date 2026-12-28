@@ -34,7 +34,6 @@ class RegisterRequest extends FormRequest
             ],
 
             // Personal fields (required for teacher & student)
-            'name_ar' => ['required_if:role,teacher,student', 'nullable', 'string', 'max:255'],
             'gender' => ['required_if:role,teacher,student', 'nullable', 'in:male,female'],
             'date_of_birth' => ['required_if:role,teacher,student', 'nullable', 'date', 'before:today'],
 

@@ -32,7 +32,6 @@ class AuthService
         // Strict role-specific field whitelisting
         if ($role === User::ROLE_TEACHER) {
             $attributes += [
-                'name_ar' => $data['name_ar'] ?? null,
                 'gender' => $data['gender'] ?? null,
                 'date_of_birth' => $data['date_of_birth'] ?? null,
                 'phone' => $data['phone'] ?? null,
@@ -43,7 +42,6 @@ class AuthService
             ];
         } elseif ($role === User::ROLE_STUDENT) {
             $attributes += [
-                'name_ar' => $data['name_ar'] ?? null,
                 'gender' => $data['gender'] ?? null,
                 'date_of_birth' => $data['date_of_birth'] ?? null,
                 'class' => $data['class'] ?? null,
