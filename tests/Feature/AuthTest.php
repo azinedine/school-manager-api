@@ -157,14 +157,16 @@ class AuthTest extends TestCase
             'wilaya' => (string) $wilaya->id,
             'municipality' => (string) $m1->id,
             'institution_id' => $inst1->id,
-            'name_ar' => 'أستاذ',
             'gender' => 'male',
             'date_of_birth' => '1990-01-01',
             'phone' => '0550123456',
             'years_of_experience' => 5,
             'subjects' => ['arabic'],
             'levels' => ['1AM'],
-        ])->assertCreated()->assertJsonPath('user.role', 'teacher');
+        ])->assertCreated()
+            ->assertJsonPath('user.role', 'teacher')
+            ->assertJsonPath('user.name', 'Teacher One')
+            ->assertJsonPath('user.name_ar', 'Teacher One');
 
         // Valid Administrator
         $this->postJson('/api/register', [
