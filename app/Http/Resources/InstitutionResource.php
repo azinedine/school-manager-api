@@ -26,6 +26,7 @@ class InstitutionResource extends JsonResource
             'institution_type' => $this->type,
             'is_active' => $this->is_active,
             'is_verified' => (bool) ($this->is_verified ?? true),
+            'verification_status' => $this->verification_status ?? (($this->is_verified ?? true) ? 'verified' : 'unverified'),
             'verification_notes' => $this->verification_notes,
             'wilaya' => new WilayaResource($this->whenLoaded('wilaya')),
             'municipality' => new MunicipalityResource($this->whenLoaded('municipality')),

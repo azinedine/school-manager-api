@@ -143,6 +143,8 @@ Route::middleware(['auth:sanctum', 'check.suspended'])->group(function () {
 
         // Institutions (Write operations & Restore)
         Route::apiResource('institutions', InstitutionController::class)->except(['index', 'show']);
+        Route::post('institutions/import', [InstitutionController::class, 'import'])
+            ->name('institutions.import');
 
         Route::post('institutions/{id}/restore', [InstitutionController::class, 'restore'])
             ->name('institutions.restore');
@@ -237,6 +239,7 @@ Route::middleware(['auth:sanctum', 'check.suspended'])->group(function () {
 });
 
 // Public Location API Routes (direct /api/* aliases as well as /api/v1/*)
+Route::get('education-levels', [WilayaController::class, 'educationLevels']);
 Route::get('wilayas', [WilayaController::class, 'index']);
 Route::get('wilayas/{wilaya}/communes', [WilayaController::class, 'municipalities']);
 Route::get('communes/{municipality}/institutions', [InstitutionController::class, 'getByCommune']);
@@ -244,6 +247,7 @@ Route::get('communes/{municipality}/institutions', [InstitutionController::class
 // Public V1 API Routes
 Route::prefix('v1')->group(function () {
     // Location Data
+    Route::get('education-levels', [WilayaController::class, 'educationLevels']);
     Route::get('wilayas', [WilayaController::class, 'index']);
     Route::get('wilayas/{wilaya}/municipalities', [WilayaController::class, 'municipalities']);
     Route::get('wilayas/{wilaya}/communes', [WilayaController::class, 'municipalities']);

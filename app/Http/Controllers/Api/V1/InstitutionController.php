@@ -9,11 +9,13 @@ use App\Http\Requests\Institution\UpdateInstitutionRequest;
 use App\Http\Resources\InstitutionResource;
 use App\Models\Institution;
 use App\Models\Municipality;
+use App\Services\InstitutionImportService;
 use App\Services\InstitutionService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 
 class InstitutionController extends Controller
 {
@@ -143,18 +145,23 @@ class InstitutionController extends Controller
      */
     public function getByCommune(Municipality $municipality, Request $request): JsonResponse
     {
+        $validated = $request->validate([
+            'type' => ['sometimes', 'string', Rule::in(['middle', 'secondary', 'primary', 'university', 'vocational', 'other'])],
+            'search' => ['sometimes', 'nullable', 'string', 'max:150'],
+        ]);
+
         $filters = [
             'wilaya_id' => $municipality->wilaya_id,
             'municipality_id' => $municipality->id,
             'is_active' => true,
         ];
 
-        if ($search = trim((string) $request->query('search', ''))) {
-            $filters['search'] = $search;
+        if (! empty($validated['search'])) {
+            $filters['search'] = trim((string) $validated['search']);
         }
 
-        if ($type = trim((string) $request->query('type', ''))) {
-            $filters['type'] = $type;
+        if (! empty($validated['type'])) {
+            $filters['type'] = $validated['type'];
         }
 
         $institutions = $this->institutionService->all($filters);
@@ -163,6 +170,29 @@ class InstitutionController extends Controller
             InstitutionResource::collection($institutions),
             'Institutions retrieved successfully'
         );
+    }
+
+    /**
+     * Admin-only controlled import of institutional records.
+     *
+     * POST /api/v1/institutions/import
+     */
+    public function import(Request $request, InstitutionImportService $importService): JsonResponse
+    {
+        Gate::authorize('create', Institution::class);
+
+        $validated = $request->validate([
+            'source_type' => ['required', 'string', Rule::in([
+                InstitutionImportService::SOURCE_OFFICIAL_MINISTRY,
+                InstitutionImportService::SOURCE_OFFICIAL_BULLETIN,
+                InstitutionImportService::SOURCE_COMMUNITY,
+            ])],
+            'records' => ['required', 'array', 'min:1', 'max:1000'],
+        ]);
+
+        $summary = $importService->import($validated['records'], $validated['source_type']);
+
+        return $this->success($summary, 'Institution import processed');
     }
 
     /**

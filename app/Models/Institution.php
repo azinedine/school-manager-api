@@ -24,6 +24,7 @@ class Institution extends Model
         'type',
         'is_active',
         'is_verified',
+        'verification_status',
         'verification_notes',
         'allow_parent_messaging',
     ];

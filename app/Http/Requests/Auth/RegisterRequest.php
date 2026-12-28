@@ -23,6 +23,7 @@ class RegisterRequest extends FormRequest
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
             // Never allow super_admin or manager via public registration
             'role' => ['required', 'string', 'in:admin,teacher,student,parent'],
+            'education_level' => ['nullable', 'string', 'in:middle,secondary'],
             'wilaya' => ['required', 'string'],
             'municipality' => ['required', 'string'],
             'institution_id' => [
@@ -30,7 +31,11 @@ class RegisterRequest extends FormRequest
                 'integer',
                 Rule::exists('institutions', 'id')
                     ->where('wilaya_id', (int) $this->input('wilaya'))
-                    ->where('municipality_id', (int) $this->input('municipality')),
+                    ->where('municipality_id', (int) $this->input('municipality'))
+                    ->when(
+                        $this->filled('education_level'),
+                        fn ($rule) => $rule->where('type', $this->input('education_level'))
+                    ),
             ],
 
             // Personal fields (required for teacher & student)

@@ -131,4 +131,131 @@ class AlgeriaLocationTest extends TestCase
         $this->assertEquals(69, Wilaya::count());
         $this->assertEquals(1541, Municipality::count());
     }
+
+    public function test_education_level_filtering_and_registration_enforcement(): void
+    {
+        $this->seed(WilayaMunicipalitySeeder::class);
+
+        $wilaya = Wilaya::where('code', '16')->firstOrFail();
+        $commune = $wilaya->municipalities()->firstOrFail();
+
+        $primary = Institution::create([
+            'wilaya_id' => $wilaya->id, 'municipality_id' => $commune->id,
+            'name' => 'Ecole Primaire A', 'type' => 'primary', 'is_active' => true,
+        ]);
+        $middle = Institution::create([
+            'wilaya_id' => $wilaya->id, 'municipality_id' => $commune->id,
+            'name' => 'CEM B', 'type' => 'middle', 'is_active' => true,
+        ]);
+        $secondary = Institution::create([
+            'wilaya_id' => $wilaya->id, 'municipality_id' => $commune->id,
+            'name' => 'Lycée C', 'type' => 'secondary', 'is_active' => true,
+        ]);
+
+        // 1. /api/v1/education-levels returns middle and secondary only
+        $this->getJson('/api/v1/education-levels')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.value', 'middle')
+            ->assertJsonPath('data.1.value', 'secondary');
+
+        // 2. Filtering by type=middle excludes primary and secondary
+        $this->getJson("/api/v1/communes/{$commune->id}/institutions?type=middle")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $middle->id);
+
+        // 3. Filtering by type=secondary excludes primary and middle
+        $this->getJson("/api/v1/communes/{$commune->id}/institutions?type=secondary")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $secondary->id);
+
+        // 4. Invalid institution type returns 422
+        $this->getJson("/api/v1/communes/{$commune->id}/institutions?type=invalid")
+            ->assertStatus(422);
+
+        // 5. Middle-school teacher cannot register with a secondary school
+        $this->postJson('/api/register', [
+            'name' => 'Middle Teacher',
+            'email' => 'cem@example.com',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
+            'role' => 'teacher',
+            'education_level' => 'middle',
+            'wilaya' => (string) $wilaya->id,
+            'municipality' => (string) $commune->id,
+            'institution_id' => $secondary->id,
+            'gender' => 'male',
+            'date_of_birth' => '1990-01-01',
+            'phone' => '0550123456',
+            'years_of_experience' => 4,
+            'subjects' => ['arabic'],
+            'levels' => ['1AM'],
+        ])->assertStatus(422)->assertJsonValidationErrors('institution_id');
+
+        // 6. Middle-school teacher can register with a middle school
+        $this->postJson('/api/register', [
+            'name' => 'Middle Teacher',
+            'email' => 'cem@example.com',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
+            'role' => 'teacher',
+            'education_level' => 'middle',
+            'wilaya' => (string) $wilaya->id,
+            'municipality' => (string) $commune->id,
+            'institution_id' => $middle->id,
+            'gender' => 'male',
+            'date_of_birth' => '1990-01-01',
+            'phone' => '0550123456',
+            'years_of_experience' => 4,
+            'subjects' => ['arabic'],
+            'levels' => ['1AM'],
+        ])->assertCreated();
+
+        $this->assertNotNull($primary->id);
+    }
+
+    public function test_controlled_import_pipeline_deduplicates_and_flags_unverified_records(): void
+    {
+        $this->seed(WilayaMunicipalitySeeder::class);
+        $service = app(\App\Services\InstitutionImportService::class);
+
+        $wilaya = Wilaya::where('code', '16')->firstOrFail();
+        $commune = $wilaya->municipalities()->firstOrFail();
+
+        // Community import without national_identifier or Arabic name -> flagged unverified
+        $communitySummary = $service->import([
+            [
+                'commune_id' => $commune->id,
+                'name_fr' => 'CEM Ibn Khaldoun',
+                'institution_type' => 'middle',
+            ],
+        ], \App\Services\InstitutionImportService::SOURCE_COMMUNITY);
+
+        $this->assertEquals(1, $communitySummary['created']);
+        $this->assertEquals(1, $communitySummary['flagged_missing']);
+
+        $inst = Institution::where('municipality_id', $commune->id)->where('name', 'CEM Ibn Khaldoun')->firstOrFail();
+        $this->assertEquals('unverified', $inst->verification_status);
+        $this->assertFalse($inst->is_verified);
+
+        // Official import reconciles Arabic name + national_identifier and upgrades to verified
+        $officialSummary = $service->import([
+            [
+                'commune_id' => $commune->id,
+                'national_identifier' => 'OFF-16-9001',
+                'name_fr' => 'CEM Ibn Khaldoun',
+                'name_ar' => 'متوسطة ابن خلدون',
+                'institution_type' => 'middle',
+            ],
+        ], \App\Services\InstitutionImportService::SOURCE_OFFICIAL_MINISTRY);
+
+        $this->assertEquals(1, $officialSummary['updated']);
+        $inst->refresh();
+        $this->assertEquals('OFF-16-9001', $inst->code);
+        $this->assertEquals('متوسطة ابن خلدون', $inst->name_ar);
+        $this->assertEquals('verified', $inst->verification_status);
+        $this->assertTrue($inst->is_verified);
+    }
 }
