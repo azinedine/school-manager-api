@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\EducationLevel;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\MunicipalityResource;
 use App\Http\Resources\WilayaResource;
@@ -22,22 +23,19 @@ class WilayaController extends Controller
      */
     public function educationLevels(): JsonResponse
     {
-        return $this->success([
-            [
-                'value' => 'middle',
-                'code' => 'CEM',
-                'label_ar' => 'التعليم المتوسط (CEM)',
-                'label_fr' => 'Enseignement Moyen (CEM)',
-                'label_en' => 'Middle School (CEM)',
+        $levels = array_map(
+            fn (EducationLevel $level) => [
+                'value' => $level->value,
+                'code' => $level->code(),
+                'label_ar' => $level->labelAr(),
+                'label_fr' => $level->labelFr(),
+                'label_en' => $level->labelEn(),
+                'grades' => $level->gradeOptions(),
             ],
-            [
-                'value' => 'secondary',
-                'code' => 'LYCEE',
-                'label_ar' => 'التعليم الثانوي (Lycée)',
-                'label_fr' => 'Enseignement Secondaire (Lycée)',
-                'label_en' => 'Secondary School (Lycée)',
-            ],
-        ], 'Education levels retrieved successfully');
+            EducationLevel::cases()
+        );
+
+        return $this->success($levels, 'Education levels retrieved successfully');
     }
 
     /**

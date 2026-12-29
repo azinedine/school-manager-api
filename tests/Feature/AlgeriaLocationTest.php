@@ -300,4 +300,113 @@ class AlgeriaLocationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.count', 2);
     }
+
+    public function test_education_level_and_grade_combinations_are_strictly_validated(): void
+    {
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $this->seed(WilayaMunicipalitySeeder::class);
+
+        $wilaya = Wilaya::where('code', '16')->firstOrFail();
+        $commune = $wilaya->municipalities()->firstOrFail();
+
+        $middleInst = Institution::create([
+            'wilaya_id' => $wilaya->id, 'municipality_id' => $commune->id,
+            'name' => 'CEM Test', 'type' => 'middle', 'is_active' => true,
+        ]);
+        $secondaryInst = Institution::create([
+            'wilaya_id' => $wilaya->id, 'municipality_id' => $commune->id,
+            'name' => 'Lycée Test', 'type' => 'secondary', 'is_active' => true,
+        ]);
+
+        // Valid CEM grades for students: 1AM, 2AM, 3AM, 4AM
+        foreach (['1AM', '2AM', '3AM', '4AM'] as $idx => $grade) {
+            $this->postJson('/api/register', [
+                'name' => "Student {$grade}",
+                'email' => "cem_s_{$idx}@example.com",
+                'password' => 'Password123!',
+                'password_confirmation' => 'Password123!',
+                'role' => 'student',
+                'education_level' => 'middle',
+                'class' => $grade,
+                'wilaya' => (string) $wilaya->id,
+                'municipality' => (string) $commune->id,
+                'institution_id' => $middleInst->id,
+                'gender' => 'male',
+                'date_of_birth' => '2012-01-01',
+            ])->assertCreated();
+        }
+
+        // Invalid CEM grades for students: 1AS, 2AS, 3AS
+        foreach (['1AS', '2AS', '3AS'] as $idx => $grade) {
+            $this->postJson('/api/register', [
+                'name' => "Bad CEM {$grade}",
+                'email' => "bad_cem_{$idx}@example.com",
+                'password' => 'Password123!',
+                'password_confirmation' => 'Password123!',
+                'role' => 'student',
+                'education_level' => 'middle',
+                'class' => $grade,
+                'wilaya' => (string) $wilaya->id,
+                'municipality' => (string) $commune->id,
+                'institution_id' => $middleInst->id,
+                'gender' => 'male',
+                'date_of_birth' => '2012-01-01',
+            ])->assertStatus(422)->assertJsonValidationErrors('class');
+        }
+
+        // Valid Lycée grades for students: 1AS, 2AS, 3AS
+        foreach (['1AS', '2AS', '3AS'] as $idx => $grade) {
+            $this->postJson('/api/register', [
+                'name' => "Student {$grade}",
+                'email' => "lycee_s_{$idx}@example.com",
+                'password' => 'Password123!',
+                'password_confirmation' => 'Password123!',
+                'role' => 'student',
+                'education_level' => 'secondary',
+                'class' => $grade,
+                'wilaya' => (string) $wilaya->id,
+                'municipality' => (string) $commune->id,
+                'institution_id' => $secondaryInst->id,
+                'gender' => 'female',
+                'date_of_birth' => '2009-01-01',
+            ])->assertCreated();
+        }
+
+        // Invalid Lycée grades for students: 1AM, 2AM, 3AM, 4AM
+        foreach (['1AM', '2AM', '3AM', '4AM'] as $idx => $grade) {
+            $this->postJson('/api/register', [
+                'name' => "Bad Lycee {$grade}",
+                'email' => "bad_lycee_{$idx}@example.com",
+                'password' => 'Password123!',
+                'password_confirmation' => 'Password123!',
+                'role' => 'student',
+                'education_level' => 'secondary',
+                'class' => $grade,
+                'wilaya' => (string) $wilaya->id,
+                'municipality' => (string) $commune->id,
+                'institution_id' => $secondaryInst->id,
+                'gender' => 'female',
+                'date_of_birth' => '2009-01-01',
+            ])->assertStatus(422)->assertJsonValidationErrors('class');
+        }
+
+        // Teacher: mixed grades ['1AM', '1AS'] rejected for CEM
+        $this->postJson('/api/register', [
+            'name' => 'Mixed Teacher',
+            'email' => 'mixed_teacher@example.com',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
+            'role' => 'teacher',
+            'education_level' => 'middle',
+            'levels' => ['1AM', '1AS'],
+            'subjects' => ['arabic'],
+            'phone' => '0550123456',
+            'years_of_experience' => 3,
+            'wilaya' => (string) $wilaya->id,
+            'municipality' => (string) $commune->id,
+            'institution_id' => $middleInst->id,
+            'gender' => 'male',
+            'date_of_birth' => '1990-01-01',
+        ])->assertStatus(422)->assertJsonValidationErrors('levels');
+    }
 }

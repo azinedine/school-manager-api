@@ -2,9 +2,11 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Enums\EducationLevel;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules;
+use Illuminate\Validation\Validator;
 
 class RegisterRequest extends FormRequest
 {
@@ -61,6 +63,46 @@ class RegisterRequest extends FormRequest
             'work_phone' => ['required_if:role,admin', 'nullable', 'string', 'max:20', ...$phoneRegex],
             'office_location' => ['required_if:role,admin', 'nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:1000'],
+        ];
+    }
+
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                $levelValue = $this->input('education_level');
+                if (! $levelValue) {
+                    return;
+                }
+
+                $educationLevel = EducationLevel::tryFrom((string) $levelValue);
+                if (! $educationLevel) {
+                    return;
+                }
+
+                $role = $this->input('role');
+
+                if ($role === 'student' && $this->filled('class')) {
+                    if (! $educationLevel->isGradeAllowed((string) $this->input('class'))) {
+                        $validator->errors()->add(
+                            'class',
+                            'The selected grade does not belong to the selected education level.'
+                        );
+                    }
+                }
+
+                if ($role === 'teacher' && is_array($this->input('levels'))) {
+                    foreach ($this->input('levels') as $grade) {
+                        if (! $educationLevel->isGradeAllowed((string) $grade)) {
+                            $validator->errors()->add(
+                                'levels',
+                                'One or more selected grades do not belong to the selected education level.'
+                            );
+                            break;
+                        }
+                    }
+                }
+            },
         ];
     }
 }

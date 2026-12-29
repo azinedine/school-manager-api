@@ -16,7 +16,7 @@ class GeminiAiProvider implements AiProviderInterface
 
     public function model(): string
     {
-        return (string) config('ai.gemini.model', 'gemini-2.5-flash');
+        return (string) config('ai.gemini.model', 'gemini-3.5-flash-lite');
     }
 
     public function isConfigured(): bool
